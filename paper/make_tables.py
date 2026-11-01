@@ -135,17 +135,18 @@ def ms(vals, sign=True):
 
 
 lines = [r"\begin{table}[!htbp]",
-         r"\caption{CIFAR-10, every $\Delta_X(t)$ of the main run (measured avoidable error), mean $\pm$ standard deviation over three seeds; the errors themselves are in the result files of the archive; $\dagger$ marks the labelled training severities of the frozen model and DANN (each DANN model also sees unlabelled images at its target severity). TENT and EATA use Adam at $10^{-3}$, one step per batch (Section~\ref{sec:adaptation}); Table~\ref{tab:sgd-all} gives the SGD run. DANN comes from a separate run, paired with the same-seed oracle of the main run; oracles differ between runs by up to $0.065$, and Appendix~\ref{app:dann} compares DANN without the oracle. In the control the Bayes risk is flat at the severities used, so the oracle's rise there is slack (Section~\ref{sec:oracle}). At fog $t=4$ the oracle is at $0.84$, near chance ($0.9$).}",
+         r"\caption{CIFAR-10, the oracle error and every $\Delta_X(t)$ of the main run (measured avoidable error), mean $\pm$ standard deviation over three seeds; the other errors are in the result files of the archive, and differences quoted in the text use unrounded values; $\dagger$ marks the labelled training severities of the frozen model and DANN (each DANN model also sees unlabelled images at its target severity). TENT and EATA use Adam at $10^{-3}$, one step per batch (Section~\ref{sec:adaptation}); Table~\ref{tab:sgd-all} gives the SGD run. DANN comes from a separate run, paired with the same-seed oracle of the main run; oracles differ between runs by up to $0.065$, and Appendix~\ref{app:dann} compares DANN without the oracle. In the control the Bayes risk is flat at the severities used, so the oracle's rise there is slack (Section~\ref{sec:oracle}). At fog $t=4$ the oracle is at $0.84$, near chance ($0.9$).}",
          r"\centering\scriptsize\setlength{\tabcolsep}{2.5pt}",
-         r"\begin{tabular}{llrrrrrl}", r"\toprule",
-         r"Family & $t$ & $\Delta_{\text{frozen}}$ & $\Delta_{\text{BN-adapt}}$ & $\Delta_{\text{TENT}}$ & $\Delta_{\text{EATA}}$ & $\Delta_{\text{DANN}}$ & \\", r"\midrule"]
+         r"\resizebox{\linewidth}{!}{",
+         r"\begin{tabular}{llrrrrrrl}", r"\toprule",
+         r"Family & $t$ & $\mathrm{Err}_{\text{oracle}}$ & $\Delta_{\text{frozen}}$ & $\Delta_{\text{BN-adapt}}$ & $\Delta_{\text{TENT}}$ & $\Delta_{\text{EATA}}$ & $\Delta_{\text{DANN}}$ & \\", r"\midrule"]
 # the family order and column order of Table 13 (noise, heat-equation blur, fog, control; DANN last)
 _fam_order = {"gauss_noise": 0, "blur_heat": 1, "fog_beer_lambert": 2, "gauss_blur": 3}
 for k in sorted(oracle_by_key.keys(), key=lambda kk: (_fam_order[kk[0]], kk[1])):
     fam, t = k
     dagger = r"$\dagger$" if train_flag[k] else ""
-    lines.append(f"{fam_names[fam]} & {_hu(t, 3)} & {ms(d_frozen[k])} & {ms(d_bnadapt[k])} & {ms(d_tent[k])} & {ms(d_eata[k])} & {ms(d_dann[k])} & {dagger} \\\\")
-lines += [r"\bottomrule", r"\end{tabular}", r"\label{tab:app-cifar}", r"\end{table}"]
+    lines.append(f"{fam_names[fam]} & {_hu(t, 3)} & {ms(oracle_by_key[k], False)} & {ms(d_frozen[k])} & {ms(d_bnadapt[k])} & {ms(d_tent[k])} & {ms(d_eata[k])} & {ms(d_dann[k])} & {dagger} \\\\")
+lines += [r"\bottomrule", r"\end{tabular}}", r"\label{tab:app-cifar}", r"\end{table}"]
 with open(f"{OUT}/cifar_table.tex", "w") as f:
     f.write("\n".join(lines) + "\n")
 print("cifar_table.tex written")
@@ -163,7 +164,7 @@ for s_, d in bh_dirs.items():
     for l in open(f"{BASE}/{d}/cifar10_c_results_bnadapt_blurheat_seed{s_}.jsonl"):
         SGD_RUN["blur_heat"].append(json.loads(l))
 lines = [r"\begin{table}[!htbp]",
-         r"\caption{SGD run: TENT and EATA at SGD, momentum $0.9$, $10^{-3}$, one step per batch; oracle error and $\Delta_X(t)$, three seeds, mean $\pm$ standard deviation; $\dagger$: training severities. Oracles, frozen models and BN-adapt were trained and evaluated as in the main run (Table~\ref{tab:app-cifar}), in a separate run.}",
+         r"\caption{SGD run: TENT and EATA at SGD, momentum $0.9$, $10^{-3}$, one step per batch; oracle error and $\Delta_X(t)$, three seeds, mean $\pm$ standard deviation (differences quoted in the text use unrounded values); $\dagger$: training severities. Oracles, frozen models and BN-adapt were trained and evaluated as in the main run (Table~\ref{tab:app-cifar}), in a separate run.}",
          r"\centering\scriptsize\setlength{\tabcolsep}{2.5pt}\renewcommand{\arraystretch}{0.85}",
          r"\begin{tabular}{llrrrrrl}", r"\toprule",
          r"Family & $t$ & $\mathrm{Err}_{\text{oracle}}$ & $\Delta_{\text{frozen}}$ & $\Delta_{\text{BN-adapt}}$ & $\Delta_{\text{TENT}}$ & $\Delta_{\text{EATA}}$ & \\", r"\midrule"]
@@ -188,7 +189,7 @@ def _pair(a, b, nd=3):
 
 
 lines = [r"\begin{table}[!htbp]",
-         r"\caption{Single-model blur pair at $t = 2$: one frozen model per seed, trained on clean images and on $t = 0.05$ and $0.1$ of both blurs (a fifth of the images each), three seeds; det.\ is deterministic blur, heat heat-equation blur. $R$ is the error BN-adapt removes under deterministic blur over that under heat-equation blur. The rule, fixed before each run, calls the result replicating if $R > 1$ in every seed and $R \ge 2$ from seed means, weakening if only the first holds, and not replicating otherwise. $R$ does not involve the oracle. The last two ratios do: they are measured against oracles retrained at $t = 2$ with the run's own recipe, and inherit their slack. The first column is the rerun of Section~\ref{sec:cifar} (one crop offset and flip per batch); the other two use per-sample crops and flips.}",
+         r"\caption{Single-model blur pair at $t = 2$: one frozen model per seed, trained on clean images and on $t = 0.05$ and $0.1$ of both blurs (a fifth of the images each), three seeds; det.\ is deterministic blur, heat heat-equation blur. $R$ is the error BN-adapt removes under deterministic blur over that under heat-equation blur. The rule, fixed before each run, calls the result replicating if $R > 1$ in every seed and $R \ge 2$ from seed means, weakening if only the first holds, and not replicating otherwise. $R$ does not involve the oracle. The last two ratios do: they are measured against oracles retrained at $t = 2$ with the run's own recipe, and inherit their slack. The first column is the 15-epoch rerun of Section~\ref{sec:cifar} (one crop offset and flip per batch); the other two use per-sample crops and flips.}",
          r"\label{tab:blur-budget}", r"\centering\scriptsize\setlength{\tabcolsep}{4pt}",
          r"\begin{tabular}{lccc}", r"\toprule",
          r" & 15 epochs, per batch & 15 epochs, per sample & 200 epochs, per sample \\", r"\midrule",
@@ -198,7 +199,7 @@ lines = [r"\begin{table}[!htbp]",
          r"\addlinespace",
          r"Frozen error, det.\ / heat & " + " & ".join(_pair(b["frozen_det"], b["frozen_heat"]) for b in _BB) + r" \\",
          r"Error BN-adapt removes, det.\ / heat & " + " & ".join(_pair(b["bn_removes_det"], b["bn_removes_heat"]) for b in _BB) + r" \\",
-         r"Frozen model's clean error & " + " & ".join(_hu(b["clean"], 3) for b in _BB) + r" \\",
+         r"Clean error (frozen error at $t = 0$) & " + " & ".join(_hu(b["clean"], 3) for b in _BB) + r" \\",
          r"\addlinespace",
          r"Oracle error, det.\ / heat & " + " & ".join(_pair(b["oracle_det"], b["oracle_heat"]) for b in _BB) + r" \\",
          r"Ratio of $\Delta_{\text{frozen}}$, det.\ over heat & " + " & ".join(_hu(b["gap_ratio"], 2) for b in _BB) + r" \\",

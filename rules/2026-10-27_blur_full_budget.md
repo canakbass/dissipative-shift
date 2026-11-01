@@ -39,3 +39,22 @@ heat-equation blur), where removed error = frozen error − BN-adapt error.
 - If the budget result is "replicates", the 15-epoch caveat is lifted for the blur pair. Otherwise it is stated and
   the blur claim narrowed.
 - The augmentation result goes into the footnote on per-batch augmentation in §4.3.
+
+## OUTCOME (31 October 2026; `python oct27/summarize.py`, details in `oct27/summary.json`)
+
+The runs finished on 27-28 October. The launching session stopped when it was closed, so the outputs of the
+last four kernels were downloaded by hand on 31 October (all four COMPLETE).
+
+**Budget (`blur_joint_full`, 200 epochs, per-sample augmentation): "replicates".**
+- At t = 2 the ratio is 15.04, 13.56 and 9.80 per seed; 12.36 from the three-seed means.
+- Error removed by BN-adapt: 0.430 / 0.381 / 0.423 (deterministic) and 0.029 / 0.028 / 0.043 (heat).
+- Frozen error 0.774 against 0.818; the model's clean error 0.075.
+- The 200-epoch oracles at t = 2 are at 0.129 (deterministic) and 0.561 (heat); the 15-epoch oracles of the
+  reference run were at 0.235 and 0.541. Under deterministic blur most of the oracle's slack comes from the
+  recipe; under heat-equation blur the oracle hardly changes.
+- Oracle-measured split: Δ_frozen ratio 2.51; recovered fractions 0.638 against 0.130, that is 4.92.
+
+**Augmentation (`blur_joint_ps15`, 15 epochs, per-sample): "replicates".**
+- The ratio is 12.95, 9.00 and 6.09 per seed; 8.57 from the means.
+- In the reference run with per-batch augmentation the ratio was 7.44.
+- Clean error 0.140; split 1.94 x 4.41.

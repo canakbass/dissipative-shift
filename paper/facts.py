@@ -124,6 +124,7 @@ for (fam, t), rs in A.items():
         row["rec_per_seed"] = [100 * (r["err_frozen"] - r["err_tent"]) / (r["err_frozen"] - r["err_oracle"]) for r in rs]
     if tn <= max(nt):
         row["noise_oracle"] = noise_interp("err_oracle", tn, R_SGD)   # the SGD run's noise oracle
+        row["noise_oracle_main"] = noise_interp("err_oracle", tn)      # and the main run's
     abl[f"{fam}@{t}"] = row
 F["ablation"] = abl
 F["abl_drift_rise"] = abl["fog_drift@3.0"]["oracle"] - abl["fog_drift@0.0"]["oracle"]
@@ -715,6 +716,20 @@ F["dann_unresolved_all_keys"] = sorted(k for k, v in dann.items() if not k.start
 F["dann_heat_within_yardstick"] = (all(abs(x) <= F["yardstick"] for tag in dh for x in dh[tag].values())
                                    and all(abs(x) <= F["yardstick"] for x in dh_adam.values()))
 F["dann_vs_tent"] = dann
+# DANN against the main run's TENT (Adam), noise, control and fog, the same yardstick
+_dm = {}
+for k in sorted(D):
+    if k[0] == "blur_heat" or R[k][1]["is_train_severity"]:
+        continue
+    _d = mean(D[k]) - m(k[0], k[1], "err_tent")
+    _dm[f"{k[0]}@{k[1]}"] = dict(diff=_d, resolved=abs(_d) > F["yardstick"])
+F["dann_vs_tent_main"] = _dm
+F["dann_main_resolved"] = sum(v["resolved"] for v in _dm.values())
+F["dann_main_resolved_worse"] = sum(v["resolved"] and v["diff"] > 0 for v in _dm.values())
+_rm = [v["diff"] for v in _dm.values() if v["resolved"]]
+F["dann_main_resolved_min"], F["dann_main_resolved_max"] = min(_rm), max(_rm)
+F["dann_main_unresolved_keys"] = sorted(k for k, v in _dm.items() if not v["resolved"])
+F["dann_main_unresolved_absmax"] = max(abs(v["diff"]) for v in _dm.values() if not v["resolved"])
 
 # --- Tiny-ImageNet rerun: Adam, float64 statistics (results rebuilt from the kernel log)
 TA = _oct3("tin-adam-s[0-9]/output/tin_results_tin_adam_seed*.jsonl")
@@ -1207,6 +1222,8 @@ def _blur_single(frozen_rows, oracle_rows):
                 frozen_det=fz[_det], frozen_heat=fz[_heat], oracle_det=orc[_det], oracle_heat=orc[_heat],
                 oracle_det_per_seed=[O[(_det, s_)] for s_ in ss], oracle_heat_per_seed=[O[(_heat, s_)] for s_ in ss],
                 bn_removes_det=mean(rem[_det]), bn_removes_heat=mean(rem[_heat]),
+                bn_err_det=mean([RB[(_det, 2.0, s_)]["err_bnadapt"] for s_ in ss]),
+                bn_err_heat=mean([RB[(_heat, 2.0, s_)]["err_bnadapt"] for s_ in ss]),
                 gap_det=gap[_det], gap_heat=gap[_heat], gap_ratio=gap[_det] / gap[_heat],
                 recovered_det=rec[_det], recovered_heat=rec[_heat], recovered_ratio=rec[_det] / rec[_heat],
                 # the frozen model's error on clean images (deterministic blur at t = 0 is the identity)

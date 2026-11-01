@@ -554,12 +554,18 @@ _ADAM_LR = (const(_ADAM_SCRIPTS[0], r"^TENT_LR = ([\de.-]+)")
             if len({const(p_, r"^TENT_LR = ([\de.-]+)") for p_ in _ADAM_SCRIPTS}) == 1
             and all("torch.optim.Adam(params, lr=TENT_LR)" in src(p_) for p_ in _ADAM_SCRIPTS) else -1)
 check_pow("TENT lr (main run, Adam)", "In our \\emph{main run} (all four families, three seeds) TENT uses\nAdam at learning rate $@$", _ADAM_LR, cls="design")
+# (review 26) the third training, named once: the v2fix run, TENT at SGD, no BN-adapt arm
+word("the earlier run: TENT at SGD, a third training", "An \\emph{earlier\nrun}, with TENT also at SGD, serves only as a third training",
+     all(os.path.exists(os.path.join(ROOT, f"kaggle_cifar10_c/output_seed{s}_v2fix")) for s in (1, 2, 3))
+     and "kaggle_cifar10_c/output_seed{s}_v2fix" in src("paper/facts.py")
+     and "err_bnadapt" not in load("kaggle_cifar10_c/output_seed1_v2fix/cifar10_c_results_seed1_v2fix.jsonl")[0]
+     and "momentum=0.9" in src("kaggle_cifar10_c/cifar10_c_kaggle.py"), cls="design")
 word("main run: the files behind it", "In our \\emph{main run} (all four families, three seeds) TENT uses",
      F("main_files") == sorted(os.path.relpath(p_, ROOT) for p_ in glob.glob(os.path.join(ROOT, "oct3/adam-main-s[0-9]/output/cifar10_c_results_adam_main_seed*.jsonl")))
      + [f"kaggle_tent_fixed_s{s}/output/cifar10_c_results_tentfixed_seed{s}.jsonl" for s in (1, 2, 3)]
      and len(F("main_files")) == 6 and all(src(p_) for p_ in F("main_files"))
      and all(x in src("paper/facts.py") for x in ('_run_facts(R, "")', '_run_facts(R_SGD, "sgd_")', '_cert_all(R, "")')), cls="design")
-design("TENT SGD (the SGD run)", "A first run, the \\emph{SGD run}, used SGD with momentum\n$@$ at the same learning rate",
+design("TENT SGD (the SGD run)", "A separate run, the \\emph{SGD run}, used SGD with\nmomentum $@$ at the same learning rate",
        float(tent_sgd.group(1)) if tent_sgd and const(BN_SCRIPT, r"^TENT_LR = ([\de.-]+)") == _ADAM_LR else -1)
 design("EATA E0", "$H_0 = @\\ln C$", mconst(r"^EATA_E0 = ([\d.]+) \* math\.log"))
 design("EATA Fisher n", "over $@$ labelled clean images", mconst(r"^EATA_FISHER_N = (\d+)"))
@@ -740,16 +746,18 @@ check("fog-noise mean/max", "differ\nby $@$ on average in three-seed means (over
       F("fog_noise_mean_absdiff"), F("fog_noise_max_absdiff"))
 word("fog-noise mean over all five rows", "(over all five rows, $t = 0$ included)", len([t for t in eq if "diff" in eq[t] and eq[t]["diff"] is not None]) == 5 and "0.0" in eq)
 word("fog-noise max at t=0.1", "at most $0.0119$ (fog $t = 0.1$)", float(argmax_t) == 0.1)
-check("fog-noise against run-to-run change", "about as much as one family's oracle moves between\nthe main and the SGD run (up to $@$; in the SGD run the two families differ by\n$@$ on average and at most $@$)",
-      F("oracle_mean_cross_run_max_noise_fog"), F("sgd_fog_noise_mean_absdiff"), F("sgd_fog_noise_max_absdiff"), rnd=["up", None, None])
-word("fog-noise: about as much as run-to-run", "about as much as one family's oracle moves between",
-     0.8 < F("fog_noise_max_absdiff") / F("oracle_mean_cross_run_max_noise_fog") < 1.25)
-check("fog-noise t=0", "two\nruns already differ by $@$", abs(F("fog_noise_t0_diff")))
+# (review 26) the run-to-run change is the largest over all noise and fog severities, main run against SGD run
+check("fog-noise against run-to-run change", "slightly more than the largest change of a noise or\nfog oracle's three-seed mean between the main and the SGD run ($@$, over all\ntheir severities; in the SGD run the two families differ by $@$ on average and at\nmost $@$)",
+      F("oracle_mean_cross_run_max_noise_fog"), F("sgd_fog_noise_mean_absdiff"), F("sgd_fog_noise_max_absdiff"))
+word("fog-noise: slightly more than run-to-run", "slightly more than the largest change of a noise or",
+     1 < F("fog_noise_max_absdiff") / F("oracle_mean_cross_run_max_noise_fog") < 1.25
+     and "for (f, t) in R if f in (\"gauss_noise\", \"fog_beer_lambert\"))" in src("paper/facts.py"))
+check("fog-noise t=0", "where both see the same clean images, they differ by\n$@$", abs(F("fog_noise_t0_diff")))
 word("noise curve concave", "along the concave noise\ncurve", F("noise_oracle_concave"))
 # "agrees": within about the change of one family's oracle between two trainings (review 25; it was < 0.01 in the SGD run)
 _fn_agree = F("fog_noise_max_absdiff") < 1.25 * F("oracle_mean_cross_run_max_noise_fog") and F("sgd_fog_noise_max_absdiff") < 0.01
-word("oracle consistent between fog and noise (main family)", "The oracle thus agrees between fog\nand noise in our main family", _fn_agree)
-word("conclusion: oracle agrees between fog and noise", "The oracle agrees\nbetween fog and noise in our main family but is certifiably loose", _fn_agree)
+word("fog and noise oracles agree to about run-to-run variation", "Fog and noise oracles thus agree to about run-to-run variation in our\nmain family", _fn_agree)
+word("conclusion: fog and noise oracles agree to about run-to-run variation", "Fog and noise\noracles agree to about run-to-run variation in our main family, but the oracle is\ncertifiably loose", _fn_agree)
 word("conclusion and abstract: loose for the 15-epoch recipe", "certifiably loose on images for our\n15-epoch recipe", F("cert_all_pos") > 0 and F("cert_all_by_joint200") > 0)
 # round 22: "loose on images" left the abstract for length (Sections 5.4 and 5.5 and the conclusion state it)
 word("abstract: the reference is recipe-relative", "retrained per severity, a recipe-relative\nreference", F("cert_all_pos") > 0)
@@ -760,6 +768,13 @@ drift_devs = [abl[k]["oracle"] - abl[k]["noise_oracle"] for k in abl
               if k.startswith("fog_drift") and "noise_oracle" in abl[k] and not k.endswith("@0.0")]
 check("ablation vs noise", "agreement within $@$ for the diffusion-dominated regime, but the\ndrift-dominated regime's oracle sits $@$ to $@$ above its noise\nequivalent",
       diffuse_dev, min(drift_devs), max(drift_devs), rnd=["up", None, None])
+_dd_m = max(abs(abl[k]["oracle"] - abl[k]["noise_oracle_main"]) for k in abl if k.startswith("fog_diffuse") and "noise_oracle_main" in abl[k])
+_dr_m = [abl[k]["oracle"] - abl[k]["noise_oracle_main"] for k in abl
+         if k.startswith("fog_drift") and "noise_oracle_main" in abl[k] and not k.endswith("@0.0")]
+check("ablation vs the main run's noise oracle", "the main run's noise\noracle gives $@$ and $@$ to $@$)", _dd_m, min(_dr_m), max(_dr_m), rnd=["up", None, None])
+word("ablation: same reading with either noise oracle", "Table~\\ref{tab:ablation} was built with the SGD run",
+     min(_dr_m) > 0 and min(drift_devs) > 0 and _dd_m < 0.02 and diffuse_dev < 0.02
+     and 'row["noise_oracle"] = noise_interp("err_oracle", tn, R_SGD)' in src("paper/facts.py"))
 nt_grid = sorted(t for f, t in R_M if f == "gauss_noise")
 drift_pts = [k for k in abl if k.startswith("fog_drift") and not k.endswith("@0.0") and "noise_oracle" in abl[k]]
 diff_pts = [k for k in abl if k.startswith("fog_diffuse") and not k.endswith("@0.0") and "noise_oracle" in abl[k]]
@@ -849,6 +864,10 @@ word("monotonicity: control means rise", "the control oracle's three-seed means 
          for a, b in zip([t for t in ctl_ts if t >= 0.25], [t for t in ctl_ts if t >= 0.25][1:])))
 _ctl_held = [t for t in ctl_ts if t >= 0.25]
 _left = _gd - F("gauss_blur_t2_bn_removes")
+_left_sgd = F("sgd_gauss_blur_t2_frozen") - F("sgd_gauss_blur_t2_oracle") - F("sgd_gauss_blur_t2_bn_removes")
+check("control slack against what BN-adapt leaves, SGD run", "about half of the $@$ in the SGD run)", _left_sgd)
+word("control slack: about half in the SGD run", "about half of the",
+     all(0.4 < x / _left_sgd < 0.65 for x in F("sgd_control_slack_t2_joint") + [F("sgd_control_slack_t2")]))
 check("control slack against what BN-adapt leaves", "about a third of the $@$ that BN-adapt leaves above the\noracle at $t = 2$", _left)
 word("control slack is about a third of it", "about a third of the",
      all(0.25 < x / _left < 0.42 for x in F("control_slack_t2_joint") + [F("control_slack_t2")]))
@@ -863,14 +882,20 @@ word("control witness: a fixed classifier of the same stored data", "The 200-epo
      and F("blur_oracle_full_epochs") == [const("kaggle_oct27_runner/runner.py", r"^FULL_EPOCHS = (\d+)")]
      and "_z6 * _se(_w200[s_])" in src("paper/facts.py"), cls="design")
 word("control witness: Bonferroni over six errors", "(margins corrected\njointly over the six errors;", "_z6 = _norm.ppf(1 - 0.05 / 6)" in src("paper/facts.py"), cls="design")
-word("control witness: listed outside the decision", "The run plan listed this comparison as\nreported outside the decision, not as a test",
+check("control witness: larger against the SGD run's oracle", "against the SGD run's oracle the same bound is larger ($@$ to $@$)",
+      min(F("sgd_control_witness200")["cert"]), max(F("sgd_control_witness200")["cert"]), rnd="down")
+word("control witness: the conservative choice", "a conservative choice, since",
+     min(F("sgd_control_witness200")["cert"]) > max(F("control_witness200")["cert"]))
+word("control witness: chosen after the runs", "using it as a certificate\nagainst the main run's oracle was chosen after the runs",
+     "certificate" not in src("rules/2026-10-27_blur_full_budget.md").split("## OUTCOME")[0].lower(), cls="design")
+word("control witness: listed outside the decision", "The run plan listed the comparison of\n200- and 15-epoch oracles as reported outside the decision",
      "**Reported without entering the decision:**\n" in src("rules/2026-10-27_blur_full_budget.md")
      and "- 200-epoch against 15-epoch oracles;" in src("rules/2026-10-27_blur_full_budget.md"), cls="design")
-check("control witness: heat", "oracle is no better than the 15-epoch one ($@$ against $@$) and certifies\nnothing",
+check("control witness: heat", "oracle is no better than the main run's 15-epoch one\n($@$ against $@$) and certifies nothing",
       F("blur_joint_full", "oracle_heat"), F("blur_heat_t2_oracle"))
-word("control witness: heat certifies nothing", "and certifies\nnothing", F("heat_oracle_200_minus_15") > 0 and max(F("heat_witness200_cert")) < 0)
+word("control witness: heat certifies nothing", "and certifies nothing", F("heat_oracle_200_minus_15") > 0 and max(F("heat_witness200_cert")) < 0)
 word("control witness: the fog counterpart", "the blur counterpart of the 15-epoch recipe's cost\ncertified for fog", F("cert_all_by_joint200") > 0)
-design("control witness: 200 and 15 epochs", "Under heat-equation blur the @-epoch\noracle is no better than the @-epoch one",
+design("control witness: 200 and 15 epochs", "Under\nheat-equation blur the @-epoch oracle is no better than the main run's @-epoch one",
        const("kaggle_oct27_runner/runner.py", r"^FULL_EPOCHS = (\d+)"), const("kaggle_oct27_runner/runner.py", r"^EPOCHS = (\d+)"))
 word("control oracle rises in three-seed means", "rises monotonically in three-seed means over\nthe held-out severities",
      all(mean([v["err_oracle"] for v in R_M[("gauss_blur", a)].values()]) < mean([v["err_oracle"] for v in R_M[("gauss_blur", b)].values()])
@@ -957,7 +982,7 @@ word("sweep: single seed, held-out average", "In the sweep's single seed, averag
      len({r["seed"] for r in SW}) == 1)
 check("sweep best gaps", "beats BN-adapt by $@$\nunder noise, $@$ under deterministic blur and $@$ under fog",
       sw["gauss_noise"]["gap_best"], sw["gauss_blur"]["gap_best"], sw["fog_beer_lambert"]["gap_best"])
-check_pow("Adam rerun lr", "Rerun with Adam at $@$ and three", _ADAM_LR, cls="design")
+check_pow("Adam lr (Appendix G)", "In the main\nrun (Adam at $@$, three seeds)", _ADAM_LR, cls="design")
 check("adam gaps", "TENT beats BN-adapt under noise by $@$,\n$@$ and $@$ at $t = 0.05, 0.1, 0.2$",
       F("fixed", "0.05", "bn_minus_tent"), F("fixed", "0.1", "bn_minus_tent"), F("fixed", "0.2", "bn_minus_tent"))
 word("adam indistinguishable at 0.02", "ties at $t = 0.02$", abs(F("fixed", "0.02", "bn_minus_tent")) < 0.002)
@@ -973,9 +998,14 @@ check("5.6 summary: Adam under noise", "TENT beats it by up to $@$ (Appendix",
 # =========================================================================== DANN
 _dha = F("dann_heat_vs_tent_adam")
 check("DANN yardstick (main)", "reaches $@$ in three-seed means, our\nyardstick", F("yardstick"), rnd="up")
-check("DANN worse", "DANN is worse than SGD TENT at six of the twelve held-out severities, by $@$\nto $@$",
+check("DANN worse than the main run's TENT", "DANN is worse than the main\nrun's TENT at seven of the twelve held-out severities, by $@$ to $@$, among\nthem fog at $t = 1$, and within the yardstick at the other five, by at most $@$",
+      F("dann_main_resolved_min"), F("dann_main_resolved_max"), F("dann_main_unresolved_absmax"), rnd=[None, None, "up"])
+word("DANN vs main TENT: seven worse, five within, fog t=1 worse", "at seven of the twelve held-out severities",
+     F("dann_main_resolved") == 7 == F("dann_main_resolved_worse") and len(F("dann_main_unresolved_keys")) == 5
+     and F("dann_vs_tent_main")["fog_beer_lambert@1.0"]["resolved"] and F("dann_vs_tent_main")["fog_beer_lambert@1.0"]["diff"] > 0)
+check("DANN worse", "(against SGD TENT: worse at six, by $@$ to $@$, and within the yardstick at the\nother six",
       F("dann_resolved_all_min"), F("dann_resolved_all_max"))
-word("six of twelve, rest within, all fog among them", "at six of the twelve held-out severities",
+word("six of twelve, rest within, all fog among them", "worse at six, by",
      F("dann_resolved_all") == 6 and F("dann_resolved_all_worse") == 6
      and all(f"fog_beer_lambert@{t}" in F("dann_unresolved_all_keys") for t in (0.5, 1.0, 2.0, 4.0)))
 word("heat within yardstick", "DANN and TENT\nstay within the yardstick at every held-out severity, with TENT at SGD",
@@ -985,7 +1015,8 @@ word("heat: DANN behind SGD TENT at t=2", "and behind at $t = 2$) or Adam", all(
 check("heat DANN vs SGD and Adam TENT", "(DANN ahead\nby at most $@$ at $t \\le 1$ and behind at $t = 2$) or Adam (DANN behind by\n$@$ to $@$)",
       F("dann_heat_ahead_max"), min(_dha.values()), max(_dha.values()), rnd=["up", None, None])
 word("5.6 summary: DANN no measurable edge", "DANN, which sees unlabelled target images, gives no measurable edge over TENT in our\n15-epoch protocol",
-     F("dann_resolved_all") == F("dann_resolved_all_worse") and F("dann_heat_within_yardstick"))
+     F("dann_resolved_all") == F("dann_resolved_all_worse") and F("dann_heat_within_yardstick")
+     and F("dann_main_resolved") == F("dann_main_resolved_worse"))
 word("behind Adam TENT at every held-out severity", "behind Adam TENT at every held-out severity, all within the yardstick", len(_dha) == 4 and min(_dha.values()) > 0)
 check("app G: TENT cross-run", "TENT's three-seed mean differs between the first two\nby up to $@$ at held-out severities", F("tent_cross_run_max"), rnd="up")
 check("app G: SGD tracks BN", "tracks to within $@$", F("sgd_bn_tent_eata_spread_max"), rnd="up")
@@ -1015,8 +1046,32 @@ check("discussion matched", "noise at $t_{\\text{noise}} = @$ have\nconsistent o
 check("discussion horizons", "(the fog point is $@$ times its training range in\nequivalent-noise terms, the noise point $@$ times)", mf["horizon"], mn["horizon"])
 
 # =========================================================================== limitations, conclusion
-check("limitations clean error", "the other three-seed experiments used @ (CIFAR-10 clean\nerror $\\approx @$)", const(BN_SCRIPT, r"^EPOCHS = (\d+)"), F("clean_oracle_mean"))
+check("limitations clean error", "the other three-seed experiments used @ (clean error of the main run's CIFAR-10\noracles $\\approx @$)", mconst(r"^EPOCHS = (\d+)"), F("clean_oracle_mean"))
+word("limitations: the caveats lifted, as the plan said", "so the caveats of 15 epochs and per-batch\naugmentation are lifted for the blur pair, as the run plan specified for this outcome",
+     F("blur_joint_full", "outcome") == F("blur_joint_ps15", "outcome") == "replicates"
+     and 'If the budget result is "replicates", the 15-epoch caveat is lifted for the blur pair.' in src("rules/2026-10-27_blur_full_budget.md")
+     and "The augmentation result goes into the footnote" in src("rules/2026-10-27_blur_full_budget.md"))
 check("conclusion ratio", "this hides a\n$@$-fold difference", F("blur_ratio_bn"))
+# (review 26) the log item on the main run: the SGD run's values against the main run's
+check("log: main run", "following the plan moved the blur ratio from $@$ to $@$, the $\\Delta_{\\text{frozen}}$\nratio from $@$ to $@$, the control's slack bound from $@$ to $@$, and the\ncertified fog and noise oracle runs from $@$ to $@$",
+      F("sgd_blur_ratio_bn"), F("blur_ratio_bn"),
+      (F("sgd_gauss_blur_t2_frozen") - F("sgd_gauss_blur_t2_oracle")) / (F("sgd_blur_heat_t2_frozen") - F("sgd_blur_heat_t2_oracle")), _gd / _gh,
+      F("sgd_control_slack_t2_joint")[0], F("control_slack_t2_joint")[0], F("sgd_cert_all_pos"), F("cert_all_pos"),
+      rnd=[None, None, None, None, "down", "down", None, None])
+word("log: drafts kept the SGD run against the run plan", "Drafts kept the SGD run as the main run against the run plan",
+     "**adam-main.**" in src("rules/2026-10-02_matched_fog_pairs.md"))
+word("rounding: certificates rounded down", "certified lower bounds are rounded down, also when quoted as the largest",
+     "rnd=[None, None, \"down\"])" in src("paper/verify_claims.py"), cls="design")
+# (review 26) rules/: the 27 October file has its dated OUTCOME section, the README lists it
+_r27full = src("rules/2026-10-27_blur_full_budget.md")
+_out27 = _r27full.split("## OUTCOME (31 October 2026; `python oct27/summarize.py`, details in `oct27/summary.json`)")
+_js27o = json.load(open(os.path.join(ROOT, "oct27", "summary.json")))
+word("rules: 27 October OUTCOME section, numbers from summary.json", "English translations in the code archive, \\texttt{rules/}",
+     len(_out27) == 2 and all(f"{x:.2f}" in _out27[1] for x in (
+         _js27o["budget_200"]["ratio_of_means"], _js27o["augmentation_ps15"]["ratio_of_means"], _js27o["budget_200"]["gap_ratio"],
+         _js27o["budget_200"]["recovered_ratio"], *_js27o["budget_200"]["ratio_per_seed"], *_js27o["augmentation_ps15"]["ratio_per_seed"]))
+     and "| `2026-10-27_blur_full_budget.md` | 27 October" in src("rules/README.md")
+     and "made on 12 October 2026 after all runs" not in src("rules/README.md"), cls="design")
 # =========================================================================== structure: references to log items
 _items = re.findall(r"\\item (?:\\label\{([^}]*)\})?\\textbf\{([^}]*)\}", BODY[BODY.find(r"\label{app:corrections}"):])
 _labmap = {lab: title for lab, title in _items if lab}
@@ -1157,8 +1212,8 @@ check_table("tab:sgd-all", [f"Gaussian noise & {t:.3f} & " + " & ".join(_signed_
                             + (r" & $\dagger$ \\" if R_[("gauss_noise", t)][1]["is_train_severity"] else r" &  \\")
                             for t in sorted(t for f, t in R_ if f == "gauss_noise")])
 # and the noise rows of the main table, Delta columns (DANN paired with the main run's same-seed oracle)
-check_table("tab:app-cifar", [f"Gaussian noise & {t:.3f} & " + " & ".join(_signed_ms([R_M[("gauss_noise", t)][s_][k] for s_ in (1, 2, 3)]) for k in
-                              ("delta_frozen", "delta_bnadapt", "delta_tent", "delta_eata"))
+check_table("tab:app-cifar", [f"Gaussian noise & {t:.3f} & " + " & ".join(_signed_ms([R_M[("gauss_noise", t)][s_][k] for s_ in (1, 2, 3)], k != "err_oracle") for k in
+                              ("err_oracle", "delta_frozen", "delta_bnadapt", "delta_tent", "delta_eata"))
                               + " & " + _signed_ms([DANN[("gauss_noise", t)][s_] - R_M[("gauss_noise", t)][s_]["err_oracle"] for s_ in (1, 2, 3)])
                               + (r" & $\dagger$ \\" if R_M[("gauss_noise", t)][1]["is_train_severity"] else r" &  \\")
                               for t in sorted(t for f, t in R_M if f == "gauss_noise")])
@@ -1389,9 +1444,9 @@ _pool = src("paper/facts.py")[src("paper/facts.py").index("_pts = []"):src("pape
 word("all witnesses: what is excluded", "DANN, other runs of the main families (the SGD run among them) and batch-dependent test-time methods are\nnot used",
      "dann" not in _pool and "tent" not in _pool and "eata" not in _pool and "bnadapt" not in _pool.replace("_", "")
      and '_cert_all(R, "")' in src("paper/facts.py"), cls="design")
-check("all witnesses with the SGD run", "With the SGD run in place of the main run, as in earlier versions, $@$ runs at $@$\npoints are certified, by up to $@$.",
+check("all witnesses with the SGD run", "With the SGD run in place of the main run, $@$ runs at $@$\npoints are certified, by up to $@$.",
       F("sgd_cert_all_pos"), F("sgd_cert_all_points_pos"), F("sgd_cert_all_max"), rnd=[None, None, "down"])
-word("all witnesses with the SGD run: the same pool otherwise", "as in earlier versions",
+word("all witnesses with the SGD run: the same pool otherwise", "With the SGD run in place of the main run,",
      F("sgd_cert_all_n") == F("cert_all_n") and F("sgd_cert_all_K") == F("cert_all_K") and '_cert_all(R_SGD, "sgd_")' in src("paper/facts.py"))
 # round 20: the certified-interval paragraph left Section 5.5 (Appendix C gives it in full, with
 # its own checks); removed: "main fog family: log-width near the upper rate", "three rectangles, one per regime"
@@ -1734,13 +1789,14 @@ word("rules caption: ImageNet seeds and informative pairs", "for the pretrained 
 _bj = F("blur_joint")
 _bjf, _bjp = F("blur_joint_full"), F("blur_joint_ps15")
 _O27 = "kaggle_oct27_runner/runner.py"
-check("rules: single-model blur", "Single-model blur pair (Sec.~\\ref{sec:cifar}) & Before the runs & Ratio above $@$ in every seed, $@$ from seed means: replicates", 1, _bj["ratio_of_means"])
+check("rules: single-model blur", "Single-model blur pair, 15 epochs, per batch (Sec.~\\ref{sec:cifar}) & Before the runs & Ratio above $@$ in every seed, $@$ from seed means: replicates", 1, _bj["ratio_of_means"])
 # (review 25) the two pre-specified reruns of 27 October
 check("rules: 200-epoch blur", "200 epochs (Sec.~\\ref{sec:cifar}) & Before the runs & Ratio above $@$ in every seed, $@$ from seed means: replicates", 1, _bjf["ratio_of_means"])
-check("rules: per-sample blur", "per-sample augmentation (15 epochs) & Before the runs & Ratio above $@$ in every seed, $@$ from seed means: replicates", 1, _bjp["ratio_of_means"])
+check("rules: per-sample blur", "per-sample augmentation (15 epochs; Sec.~\\ref{sec:setup}, Table~\\ref{tab:blur-budget}) & Before the runs & Ratio above $@$ in every seed, $@$ from seed means: replicates", 1, _bjp["ratio_of_means"])
 design("rules: 27 October epochs", "Single-model blur pair, @ epochs (Sec.", const(_O27, r"^FULL_EPOCHS = (\d+)"))
-design("rules: 27 October epochs (15)", "per-sample augmentation (@ epochs) & Before", const(_O27, r"^EPOCHS = (\d+)"))
-word("rules: both 27 October reruns replicate, rule written before them", "per-sample augmentation (15 epochs) & Before the runs",
+design("rules: 27 October epochs (15)", "per-sample augmentation (@ epochs; Sec.", const(_O27, r"^EPOCHS = (\d+)"))
+design("rules: 21 October epochs and augmentation", "Single-model blur pair, @ epochs, per batch (Sec.", const(_O27, r"^EPOCHS = (\d+)") if F("blur_joint", "per_sample_aug") == [False] else -1)
+word("rules: both 27 October reruns replicate, rule written before them", "Table~\\ref{tab:blur-budget}) & Before the runs",
      _bjf["outcome"] == _bjp["outcome"] == "replicates" and min(_bjf["ratio_per_seed"] + _bjp["ratio_per_seed"]) > 1
      and len(_bjf["seeds"]) == len(_bjp["seeds"]) == 3
      and "decision rules written before the runs, 27 October 2026" in src("rules/2026-10-27_blur_full_budget.md"))
@@ -1760,6 +1816,11 @@ design("single-model blur: training points", "on $t = @$ and $@$ of both blurs\n
 word("single-model blur: five equal parts", "(a fifth of the images each)",
      'grid = [("gauss_blur", 0.0)] + [(fam, t) for fam in BLUR_JOINT_FAMILIES for t in BLUR_GRID["train_ts"] if t > 0]' in _bjsrc
      and "n_per = N_TRAIN_IMG // len(grid)" in _bjsrc and "epochs=EPOCHS)" in _bjsrc, cls="design")
+check("contributions: the reruns' oracle-measured split", "(an avoidable-gap factor of $@$ and $@$ in the\nreruns, outside their rule;", _bj["gap_ratio"], _bjf["gap_ratio"])
+word("contributions: the split is outside the reruns' rule", "in the\nreruns, outside their rule",
+     "the oracle-measured split" in src("rules/2026-10-27_blur_full_budget.md").split("## OUTCOME")[0]
+     and "Reported without entering the decision" in src("rules/2026-10-27_blur_full_budget.md")
+     and "Reported separately, outside the decision" in src("rules/2026-10-21_imagenet_and_single_blur.md"), cls="design")
 check("contributions: single-model blur", "confirmed by\npre-specified single-model reruns ($@$ at 15 epochs and $@$ with the standard\n200-epoch recipe)", _bj["ratio_of_means"], _bjf["ratio_of_means"])
 check("conclusion: single-model blur", "a $7.2$-fold difference (confirmed by pre-specified\nsingle-model reruns, $@$ at 15 epochs and $@$ at 200)", _bj["ratio_of_means"], _bjf["ratio_of_means"])
 _ep15, _ep200 = const(_O27, r"^EPOCHS = (\d+)"), const(_O27, r"^FULL_EPOCHS = (\d+)")
@@ -1776,13 +1837,15 @@ word("200-epoch blur rerun: recipe, rule and identity", "A second pre-specified 
      and math.isclose(_bjf["gap_ratio"] * _bjf["recovered_ratio"], _bjf["ratio_of_means"], rel_tol=1e-9)
      and 'BLUR_JOINT_JOBS = ("blur_joint", "blur_joint_ps15", "blur_joint_full")' in src(_O27)
      and "PER_SAMPLE_AUG = FULL_BUDGET or" in src(_O27), cls="design")
-check("200-epoch blur rerun: what the longer recipe changes", "(oracle error $@$ to $@$, error removed $@$ to $@$)\nbut neither under heat-equation blur ($@$ to $@$, $@$ to $@$)",
-      _bj["oracle_det"], _bjf["oracle_det"], _bj["bn_removes_det"], _bjf["bn_removes_det"],
-      _bj["oracle_heat"], _bjf["oracle_heat"], _bj["bn_removes_heat"], _bjf["bn_removes_heat"])
-_longer = (_bjf["oracle_det"] < _bj["oracle_det"] and _bjf["bn_removes_det"] > _bj["bn_removes_det"]
-           and _bjf["oracle_heat"] >= _bj["oracle_heat"] and _bjf["bn_removes_heat"] <= _bj["bn_removes_heat"])
-word("200-epoch: improves deterministic blur, not heat", "The longer recipe improves the oracle and BN-adapt under\ndeterministic blur", _longer)
-word("200-epoch: consistent with, not proof of, lost information", "consistent with a loss of information there, though an oracle bounds the Bayes risk\nonly from above", _longer)
+# (review 26) the recipe's effect on the oracle's and BN-adapt's own errors, against the 15-epoch single-model rerun
+check("200-epoch blur rerun: what the longer recipe changes", "lowers the deterministic-blur oracle's error from $@$ to $@$ and\nBN-adapt's own error there from $@$ to $@$, but neither under heat-equation\nblur ($@$ to $@$ and $@$ to $@$)",
+      _bj["oracle_det"], _bjf["oracle_det"], _bj["bn_err_det"], _bjf["bn_err_det"],
+      _bj["oracle_heat"], _bjf["oracle_heat"], _bj["bn_err_heat"], _bjf["bn_err_heat"])
+_longer = (_bjf["oracle_det"] < _bj["oracle_det"] and _bjf["bn_err_det"] < _bj["bn_err_det"]
+           and _bjf["oracle_heat"] >= _bj["oracle_heat"] and _bjf["bn_err_heat"] >= _bj["bn_err_heat"])
+word("200-epoch: against the 15-epoch single-model rerun", "Against the 15-epoch single-model rerun, the longer\nrecipe lowers",
+     _longer and _bj["epochs"] == [_ep15] and _bjf["epochs"] == [_ep200])
+word("200-epoch: no slack exposed under heat, not shown tight", "where the longer recipe exposes no\noracle slack; since an oracle bounds the Bayes risk only from above, this does not\nshow that it is tight there", _longer)
 # the per-sample augmentation rerun (footnote in Section 4.3)
 check("footnote: per-sample augmentation", "gives a blur ratio\nof $@$, against $@$ per batch", _bjp["ratio_of_means"], _bj["ratio_of_means"])
 word("footnote: per-sample augmentation is the only change", "A pre-specified 15-epoch rerun of the\nsingle-model blur pair whose only change is per-sample augmentation",
@@ -1940,12 +2003,12 @@ word("the Wiener witness is for the periodic implementation", "The witness below
 # 200-epoch witness now bounds the reflect-padded blur too) and "recovered fractions: SGD run, Adam fractions in
 # Appendix G" (the main run is the Adam run); see "control fraction, witness" and "recovered fractions: the main
 # run is the Adam run, as planned"
-word("recovered fractions: the SGD run's fractions are in Appendix G", "earlier versions used the SGD run, now in Appendix~\\ref{app:adapt}",
+word("recovered fractions: the SGD run's fractions are in Appendix G", "the main run is the Adam run;\nthe SGD run is in Appendix~\\ref{app:adapt}",
      bool(re.search(r"In the SGD run they are", BODY)) and "label{tab:sgd-all}" in BODY)
 # the list itself is in the caption of Table 7 ("rules caption: what had no rule"); the limitations point to it
 # the limitations pointer to Table 7 was cut for space (review 17); each analysis without a rule says so where
 # it first appears, and the caption of Table 7 lists them ("rules caption: what had no rule")
-word("rules caption: what had no rule", "the cross-family check and the certificates of Section~\\ref{sec:extrap-images} had no rule, and the DANN yardstick was set after its runs",
+word("rules caption: what had no rule", "the cross-family check, the 200-epoch blur witness of Section~\\ref{sec:oracle} and the certificates of Section~\\ref{sec:extrap-images} had no rule, and the DANN yardstick was set after its runs",
      _unruled and not re.search(r"cross-family|certificat", _table_rows("tab:rules") + _table_rows("tab:prereg"), re.I))
 # the run plan lists the factorial with what it would report (blur-factorial), but no pass/fail rule
 _fact_plan = "**blur-factorial.**" in src("rules/2026-10-02_matched_fog_pairs.md") and _unruled
