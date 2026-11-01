@@ -1,0 +1,1 @@
+{"job": "blur_oracle_full_heat", "dataset": "cifar10", "family": "blurfft_s15_a01", "t": 2.0, "seed": 1, "model": "oracle", "epochs": 200, "per_sample_aug": true, "err_oracle": 0.5618000030517578}

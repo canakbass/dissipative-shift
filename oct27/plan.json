@@ -1,0 +1,6 @@
+{
+  "account1": ["blur-full-s1", "blur-oracle-det-s1", "blur-ps15-s1"],
+  "account2": ["blur-full-s2", "blur-oracle-det-s2", "blur-ps15-s2"],
+  "account3": ["blur-full-s3", "blur-oracle-det-s3", "blur-ps15-s3"],
+  "account4": ["blur-oracle-heat-s1", "blur-oracle-heat-s2", "blur-oracle-heat-s3", "imnet-examples"]
+}

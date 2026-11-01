@@ -165,3 +165,173 @@ axes[0].legend(frameon=False, loc="upper left", ncol=1, fontsize=6.5)
 fig.tight_layout()
 fig.savefig(f"{BASE}/paper/figures/fig_cifar_main.pdf")
 print("fig_cifar_main.pdf written")
+
+
+# ---------- Example images (fig:examples) ----------
+# The corruptions are the run code itself: corrupt(), fog_invert() and their constants are read
+# from kaggle_oct3_runner/runner.py and executed here, so the figure cannot drift from the runs.
+import ast
+import pickle
+
+import numpy as np
+from scipy.ndimage import gaussian_filter
+
+_RUNNER = f"{BASE}/kaggle_oct3_runner/runner.py"
+_tree = ast.parse(open(_RUNNER).read())
+_want_fn = {"corrupt", "fog_invert", "fog_v", "fog_t_for_v"}
+_want_const = {"FOG_SIGMA", "FOG_PARAMS", "BLUR_FFT_PARAMS"}
+_nodes = [n for n in _tree.body
+          if (isinstance(n, ast.FunctionDef) and n.name in _want_fn)
+          or (isinstance(n, ast.Assign) and {t.id for t in n.targets if isinstance(t, ast.Name)} & _want_const)]
+_ns = {"np": np, "math": __import__("math"), "gaussian_filter": gaussian_filter}
+exec(compile(ast.Module(body=_nodes, type_ignores=[]), _RUNNER, "exec"), _ns)
+assert _want_fn | _want_const <= set(_ns)
+corrupt, fog_invert, fog_t_for_v = _ns["corrupt"], _ns["fog_invert"], _ns["fog_t_for_v"]
+
+_IMG = 0          # first CIFAR-10 test image
+_SEED = 0         # one noise draw, shared by the two members of a pair
+_tb = pickle.load(open(f"{BASE}/data/cifar-10-batches-py/test_batch", "rb"), encoding="bytes")
+_x0 = (_tb[b"data"][_IMG].reshape(1, 3, 32, 32).astype(np.float32) / 255.0)
+
+
+def _show(ax, x):
+    """x: (3, H, W) float; shown clipped to [0, 1] (the corruptions themselves are unclipped)"""
+    ax.imshow(np.clip(np.transpose(x, (1, 2, 0)).astype(np.float32), 0, 1), interpolation="nearest")
+    ax.set_xticks([]); ax.set_yticks([])
+    for s_ in ax.spines.values():
+        s_.set_visible(False)
+
+
+# per family: clean, the largest training severity and two held-out severities of the main run
+_FAM_ROWS = [("gauss_noise", "noise", [0.0, 0.01, 0.05, 0.2]),
+             ("blurfft_s15_a01", "heat blur", [0.0, 0.1, 0.5, 2.0]),
+             ("gauss_blur", "det. blur", [0.0, 0.1, 0.5, 2.0]),
+             ("fog_beer_lambert", "OU fog", [0.0, 0.25, 1.0, 4.0])]
+_PAIR_V = [r["v"] for r in sorted(json.load(open(f"{BASE}/paper/facts.json"))["fjf_pairs"], key=lambda r: r["v"])]
+_im = np.load(f"{BASE}/oct27/imnet-examples/output/imnet_examples.npz")
+_IM_V = [float(v) for v in _im["v"]]
+
+fig = plt.figure(figsize=(6.5, 2.75))
+gs = fig.add_gridspec(1, 3, width_ratios=[4, 4, 4], wspace=0.12, left=0.075, right=0.995, top=0.86, bottom=0.02)
+# (a) the four families on CIFAR-10
+g = gs[0].subgridspec(4, 4, wspace=0.04, hspace=0.04)
+for i, (fam, name, ts_) in enumerate(_FAM_ROWS):
+    for j, t in enumerate(ts_):
+        ax = fig.add_subplot(g[i, j])
+        _show(ax, corrupt(_x0, t, fam, np.random.default_rng(_SEED))[0])
+        if j == 0:
+            ax.set_ylabel(name, fontsize=6.5)
+        ax.set_title(f"$t={t:g}$", fontsize=6, pad=1.5)
+fig.text(0.075, 0.95, "(a) four families, CIFAR-10", fontsize=7.5, ha="left")
+# (b) matched fog pairs on CIFAR-10: both members with one noise draw, and both mapped back
+g = gs[1].subgridspec(4, 4, wspace=0.04, hspace=0.04)
+_rows_b = ["drift", "diffusion", "drift, $L_t^{-1}$", "diffusion, $L_t^{-1}$"]
+for j, v in enumerate(_PAIR_V):
+    members = {}
+    for fam in ("fog_drift", "fog_diffuse"):
+        t = fog_t_for_v(fam, v)
+        x = corrupt(_x0, t, fam, np.random.default_rng(_SEED))
+        members[fam] = (x, fog_invert(x, t, fam))
+    # Proposition 1: with one noise draw the mapped-back members coincide
+    assert np.allclose(members["fog_drift"][1], members["fog_diffuse"][1], atol=1e-3)
+    for i, img in enumerate([members["fog_drift"][0], members["fog_diffuse"][0],
+                             members["fog_drift"][1], members["fog_diffuse"][1]]):
+        ax = fig.add_subplot(g[i, j])
+        _show(ax, img[0])
+        if j == 0:
+            ax.set_ylabel(_rows_b[i], fontsize=6.5)
+        if i == 0:
+            ax.set_title(f"$v={v:.3f}$", fontsize=6, pad=1.5)
+fig.text(0.4, 0.95, "(b) matched fog pairs, CIFAR-10", fontsize=7.5, ha="left")
+# (c) matched fog pairs on ImageNet (one of the archived images; the same noise draw for both members)
+g = gs[2].subgridspec(4, 4, wspace=0.04, hspace=0.04)   # same cell size as (a) and (b); the last row stays empty
+_rows_c = ["drift", "diffusion", "mapped back"]
+for j, v in enumerate(_IM_V):
+    key = f"{v:g}"
+    assert np.allclose(_im[f"drift_v{key}_inv"].astype(np.float32), _im[f"diffuse_v{key}_inv"].astype(np.float32), atol=1e-2)
+    for i, img in enumerate([_im[f"drift_v{key}"][0], _im[f"diffuse_v{key}"][0], _im[f"drift_v{key}_inv"][0]]):
+        ax = fig.add_subplot(g[i, j])
+        _show(ax, img)
+        if j == 0:
+            ax.set_ylabel(_rows_c[i], fontsize=6.5)
+        if i == 0:
+            ax.set_title(f"$v={v:g}$", fontsize=6, pad=1.5)
+fig.text(0.725, 0.95, "(c) matched fog pairs, ImageNet", fontsize=7.5, ha="left")
+fig.savefig(f"{BASE}/paper/figures/fig_examples.pdf")
+print("fig_examples.pdf written")
+
+# ---------- Matched pairs: gap against v (fig:pairs) ----------
+F_ = json.load(open(f"{BASE}/paper/facts.json"))
+_series = [("fjf_pairs", "BN, zero padding (200 ep.)", "#D55E00", "o", "-"),
+           ("fjr_pairs", "BN, reflect padding (200 ep.)", "#E69F00", "s", "-"),
+           ("fjgn_pairs", "GroupNorm (200 ep.)", "#0072B2", "^", "--"),
+           ("fjln_pairs", "layer norm. (200 ep.)", "#56B4E9", "v", "--"),
+           ("fjstd_pairs", "per-image standardized (200 ep.)", "#009E73", "D", ":"),
+           ("fc_pairs", "separate models (15 ep.)", "#000000", "x", "-.")]
+_vtrain = F_["abl_v_train_max"]["fog_diffuse"]
+fig, axs = plt.subplots(1, 3, figsize=(6.5, 2.75), gridspec_kw=dict(width_ratios=[1.5, 0.75, 1.5], wspace=0.45))
+ax = axs[0]
+ax.axvspan(0.03, _vtrain * 1.08, color="0.92", lw=0)
+ax.axhline(0, color="gray", lw=0.6)
+for k, name, col, mk, ls in _series:
+    rows = sorted(F_[k], key=lambda r: r["v"])
+    vals = [(r["matched"] if k == "fc_pairs" else r) for r in rows]
+    vs_ = [r["v"] for r in rows]
+    ax.plot(vs_, [q["d_raw_mean"] for q in vals], color=col, ls=ls, marker=mk, ms=3.2, lw=1.0, label=name, zorder=3)
+    for v_, q in zip(vs_, vals):
+        ax.scatter([v_] * len(q["d_raw"]), q["d_raw"], color=col, s=3, alpha=0.45, lw=0, zorder=2)
+_outer = sorted(r["v"] for r in F_["fjf_pairs"])[-2:]
+for v_ in _outer:
+    ax.axvline(v_, color="gray", lw=0.5, ls=":")
+ax.set_xscale("log"); ax.set_xticks(_PAIR_V); ax.set_xticklabels([f"{v:.3f}" for v in _PAIR_V])
+ax.minorticks_off()
+ax.text(0.0325, 0.125, "training\nrange", fontsize=5.5, color="0.35", va="top")
+ax.set_xlabel(r"equivalent variance $v$"); ax.set_ylabel("error gap, drift $-$ diffusion")
+ax.set_title("(a) CIFAR-10, frozen models", fontsize=7.5)
+ax.legend(frameon=False, fontsize=5.3, loc="upper center", bbox_to_anchor=(0.62, -0.25), ncol=2, columnspacing=0.8)
+# oracle errors on the two members (separate 15-epoch oracles)
+ax = axs[1]
+rows = sorted(F_["fc_pairs"], key=lambda r: r["v"])
+ax.plot([r["v"] for r in rows], [r["oracle_drift"] for r in rows], color="#D55E00", marker="o", ms=3, lw=1.0, label="drift")
+ax.plot([r["v"] for r in rows], [r["oracle_diffuse"] for r in rows], color="#0072B2", marker="s", ms=3, lw=1.0, ls="--", label="diffusion")
+ax.set_xscale("log"); ax.set_xticks(_PAIR_V); ax.set_xticklabels([f"{v:.2f}".lstrip("0") for v in _PAIR_V], fontsize=6.5)
+ax.minorticks_off()
+ax.set_xlabel(r"$v$"); ax.set_ylabel("oracle error")
+ax.set_title("(b) oracles", fontsize=7.5)
+ax.legend(frameon=False, fontsize=5.5, loc="upper left")
+# (c) ImageNet
+ax = axs[2]
+_IMS = [("resnet50_v1", "ResNet-50 V1", "#D55E00", "o", "-"), ("resnet50_v2", "ResNet-50 V2", "#E69F00", "s", "-"),
+        ("efficientnet_b0", "EfficientNet-B0", "#CC79A7", "D", "-"),
+        ("vit_b_16", "ViT-B/16", "#0072B2", "^", "--"), ("convnext_tiny", "ConvNeXt-T", "#56B4E9", "v", "--"),
+        ("swin_t", "Swin-T", "#009E73", "P", "--")]
+IMF_ = F_["imnet_first"]
+assert {m for m, *_ in _IMS} == set(IMF_)
+ax.axhline(0, color="gray", lw=0.6)
+for m, name, col, mk, ls in _IMS:
+    pr = IMF_[m]["pairs"]
+    ax.plot([p["v"] for p in pr], [p["gap"] for p in pr], color=col, ls=ls, lw=1.0, label=name, zorder=3)
+    for p in pr:
+        ax.plot([p["v"]], [p["gap"]], marker=mk, color=col, mfc=col if p["informative"] else "white", mec=col,
+                ms=3.4, mew=0.8, ls="none", zorder=4)
+for m, *_ in _IMS:
+    for v_ in F_["imnet_negative"][m]:
+        g_ = [p["gap"] for p in IMF_[m]["pairs"] if p["v"] == v_][0]
+        ax.annotate("verified negative", (v_, g_), xytext=(-5, 0), textcoords="offset points", ha="right",
+                    va="center", fontsize=5.5)
+_imv = [p["v"] for p in IMF_["resnet50_v1"]["pairs"]]
+ax.set_xscale("log"); ax.set_xticks(_imv); ax.set_xticklabels([f"{v:g}".lstrip("0") for v in _imv], fontsize=6.2)
+ax.minorticks_off()
+ax.set_xlabel(r"equivalent variance $v$"); ax.set_ylabel("error gap, drift $-$ diffusion")
+ax.set_title("(c) ImageNet, pretrained", fontsize=7.5)
+ax.legend(frameon=False, fontsize=5.3, loc="upper left", ncol=2, columnspacing=0.8)
+fig.subplots_adjust(left=0.09, right=0.995, top=0.92, bottom=0.36)
+fig.savefig(f"{BASE}/paper/figures/fig_pairs.pdf")
+print("fig_pairs.pdf written")
+
+# the facts the figures were drawn from: paper/verify_claims.py compares this hash with facts.json
+import hashlib
+json.dump({"facts_sha256": hashlib.sha256(open(f"{BASE}/paper/facts.json", "rb").read()).hexdigest(),
+           "figures": ["fig_examples.pdf", "fig_pairs.pdf"]},
+          open(f"{BASE}/paper/figures/fig_sources.json", "w"), indent=1)
+print("fig_sources.json written")

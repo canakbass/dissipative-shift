@@ -40,12 +40,14 @@ ka = {r["t"]: r for r in (json.loads(l) for l in open(f"{BASE}/kill_test_asym_re
 kf = {r["t"]: r for r in (json.loads(l) for l in open(f"{BASE}/kill_test_fog_results.jsonl"))}
 lines = [r"\begin{table}[!htbp]",
          r"\caption{Sanity checks against closed form. For each check, the Bayes risk $R^*(t)$, the slack of the retrained oracle, $\mathrm{Err}_{\text{oracle}}(t) - R^*(t)$, and the frozen classifier's true avoidable error $\Delta^*_{\text{frozen}}(t) = \mathrm{Err}_{\text{frozen}}(t) - R^*(t)$; where a generator is estimated at three low severities, the error of $R^*(t)$ extrapolated from it. Additive noise, equal priors: the hypothesis class (linear) contains the Bayes rule and the oracle is within $0.0043$ of $R^*$ throughout; the frozen classifier is Bayes-optimal by construction, so $\Delta^*_{\text{frozen}}$ is zero up to sampling noise. Unequal priors ($\pi_0 = 0.8$): the Bayes threshold moves with $t$, so a classifier frozen at $t \le 0.2$ has a known, nonzero $\Delta^*_{\text{frozen}}(t)$ (``predicted''), which the measured frozen error must match. It does, to within $0.0016$, and the oracle is within $0.0008$ of $R^*$. Fog: $R^*(t) \to 0.5$ as $t\to\infty$, so the corruption destroys information; the generator behind the extrapolation error is estimated from labelled class means and variances (the bracket of Section~\ref{sec:killtest} uses unlabelled samples), and the setting is symmetric, so the frozen side is not exercised. Negative values are finite-sample noise in the evaluation set.}",
-         r"\centering\scriptsize\setlength{\tabcolsep}{2pt}",
+         r"\centering\scriptsize\setlength{\tabcolsep}{3pt}",
          r"\resizebox{\linewidth}{!}{",
-         r"\begin{tabular}{rrrrrrrrrrrrr}", r"\toprule",
+         # extra space between the three groups of columns
+         r"\begin{tabular}{r@{\hspace{8pt}}rrrr@{\hspace{10pt}}rrrr@{\hspace{10pt}}rrrr}", r"\toprule",
          r" & \multicolumn{4}{c}{Additive noise, equal priors} & \multicolumn{4}{c}{Additive noise, unequal priors} & \multicolumn{4}{c}{Ornstein--Uhlenbeck fog} \\",
          r"\cmidrule(lr){2-5}\cmidrule(lr){6-9}\cmidrule(lr){10-13}",
-         r"$t$ & $R^*$ & slack & $\Delta^*_{\text{frozen}}$ & extrap.\ err. & $R^*$ & slack & pred.\ $\Delta^*_{\text{frozen}}$ & meas.$-$pred. & $R^*$ & slack & $\Delta^*_{\text{frozen}}$ & extrap.\ err. \\",
+         r" & & & & extrap. & & & pred. & meas. & & & & extrap. \\",
+         r"$t$ & $R^*$ & slack & $\Delta^*_{\text{frozen}}$ & err. & $R^*$ & slack & $\Delta^*_{\text{frozen}}$ & $-$pred. & $R^*$ & slack & $\Delta^*_{\text{frozen}}$ & err. \\",
          r"\midrule"]
 for t in sorted(set(kt) | set(ka) | set(kf)):
     c = [f"{_hu(t, 1)}"]
@@ -300,7 +302,7 @@ def _jrows(pat):
 
 
 lines = [r"\begin{table}[t]",
-         r"\caption{The joint model at the short budget used elsewhere in the paper (15 epochs, one crop and flip per batch) and at the standard CIFAR budget (200 epochs, per-sample crop and flip), at the fog pairs matched in equivalent variance $v$. Error on the drift and the diffusion member, three-seed means; the two members have the same Bayes risk. ``Clean'' is the model's error on uncorrupted test images, measured only in the 200-epoch run; the joint model sees uncorrupted images in one fifth of its training data. Last two columns: the 200-epoch model's gap after BN-adapt and TENT (Adam).}",
+         r"\caption{The joint model at the short budget used elsewhere in the paper (15 epochs, one crop and flip per batch) and at the standard CIFAR budget (200 epochs, per-sample crop and flip), at the fog pairs matched in equivalent variance $v$. Error on the drift and the diffusion member, three-seed means; the two members have the same Bayes risk. The clean row gives the joint model's clean test error, not a gap, measured only in the 200-epoch run and placed under its frozen errors; the joint model sees uncorrupted images in one fifth of its training data. Last two columns: the 200-epoch model's gap after BN-adapt and TENT (Adam).}",
          r"\label{tab:budget}", r"\centering\footnotesize\setlength{\tabcolsep}{4pt}",
          r"\begin{tabular}{llcccccccc}", r"\toprule",
          r" & & \multicolumn{3}{c}{15 epochs} & \multicolumn{5}{c}{200 epochs} \\",
@@ -325,8 +327,9 @@ for name, short, full in (("CIFAR-10", "fog-joint-s[0-9]/output/cifar10_c_result
         lines.append(" & ".join(cells) + r" \\")
     cl_s = [r["err_frozen"] for r in _rows(short) if r["family"] == "clean"]
     cl_l = [r["err_frozen"] for r in _rows(full) if r["family"] == "clean"]
-    lines.append(f"{name} & clean & \\multicolumn{{3}}{{c}}{{{_hu(st.mean(cl_s), 3)}}} & \\multicolumn{{5}}{{c}}{{{_hu(st.mean(cl_l), 3)}}} \\\\"
-                 if cl_s else f"{name} & clean & \\multicolumn{{3}}{{c}}{{---}} & \\multicolumn{{5}}{{c}}{{{_hu(st.mean(cl_l), 3)}}} \\\\")
+    # the clean error sits under the two frozen-error columns of its run, so it cannot be read as a gap
+    lines.append(f"{name} & clean error & \\multicolumn{{2}}{{c}}{{{_hu(st.mean(cl_s), 3)}}} & & \\multicolumn{{2}}{{c}}{{{_hu(st.mean(cl_l), 3)}}} & & & \\\\"
+                 if cl_s else f"{name} & clean error & \\multicolumn{{2}}{{c}}{{---}} & & \\multicolumn{{2}}{{c}}{{{_hu(st.mean(cl_l), 3)}}} & & & \\\\")
 lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
 with open(f"{OUT}/budget_table.tex", "w") as f:
     f.write("\n".join(lines) + "\n")

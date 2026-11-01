@@ -1,0 +1,13 @@
+{
+  "id": "account4/blur-oracle-heat-s1",
+  "title": "blur-oracle-heat-s1",
+  "code_file": "runner.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": []
+}

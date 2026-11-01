@@ -1,0 +1,1 @@
+{"job": "blur_oracle_full_det", "dataset": "cifar10", "family": "gauss_blur", "t": 2.0, "seed": 3, "model": "oracle", "epochs": 200, "per_sample_aug": true, "err_oracle": 0.12280000001192093}

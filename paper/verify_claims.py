@@ -1257,7 +1257,7 @@ word("full budget: in range not positive", "it classifies the two\nmembers equal
 check("full budget gaps", "by $@$, $@$ and $@$ at $v = @$, $@$ and\n$@$. We call the last two",
       _ff[1]["d_raw_mean"], _ff[2]["d_raw_mean"], _ff[3]["d_raw_mean"], _ff[1]["v"], _ff[2]["v"], _ff[3]["v"])
 # one statement covers the zero-padded and the reflect-padded joint models and the separate models
-word("full budget: every seed", "Gaps below are seed means, positive\nin each seed unless stated.",
+word("full budget: every seed", "Gaps below are seed means, positive\nin each seed unless stated;",
      F("fjf_pairs_npos") == 3 and all(min(r["d_raw"]) > 0 for r in _ff[1:]) and _every_seed
      and all(min(r["matched"]["d_raw"]) > 0 for r in _fcp))
 word("15 epochs worse everywhere", "zero-padded joint model has higher error overall",
@@ -1659,6 +1659,41 @@ word("ImageNet table: rule on frozen rows only", "The rule is applied to frozen 
 word("ImageNet table: last two columns", "the smallest per-seed $|$gap$|$ and the largest per-seed floor",
      all(math.isclose(F("imnet_floor_max_model", m_), max(p["floor"] for p in _IMF[m_]["pairs"] if p["informative"])) for m_ in _IMF), cls="design")
 
+# =========================================================================== figures of round 24
+_mf = src("paper/make_figures.py")
+import hashlib
+_fsrc = os.path.join(HERE, "figures", "fig_sources.json")
+_fsrc = json.load(open(_fsrc)) if os.path.exists(_fsrc) else {}
+for _fg in ("fig_examples.pdf", "fig_pairs.pdf"):
+    if (os.path.exists(os.path.join(HERE, "figures", _fg)) and _fg in _fsrc.get("figures", [])
+            and _fsrc.get("facts_sha256") == hashlib.sha256(open(os.path.join(HERE, "facts.json"), "rb").read()).hexdigest()):
+        PASSES += 1
+    else:
+        FAILS.append(f"figure {_fg} was not drawn from the current facts.json: rerun paper/make_figures.py")
+word("fig:pairs draws the tables' fields", "Matched fog pairs: error of the drift member minus that of the diffusion member",
+     all(f'("{k}"' in _mf for k in ("fjf_pairs", "fjr_pairs", "fjgn_pairs", "fjln_pairs", "fjstd_pairs", "fc_pairs"))
+     and 'F_["imnet_first"]' in _mf and '"d_raw_mean"' in _mf and '"d_raw"' in _mf and 'p["informative"]' in _mf
+     and 'F_["imnet_negative"]' in _mf, cls="design")
+word("fig:examples: the run's corruption code, unclipped, shown clipped", "shown clipped to $[0,1]$ (the corruptions themselves are\nunclipped)",
+     "ast.parse(open(_RUNNER).read())" in _mf and "np.clip(" in _mf and "no clipping anywhere" in src("kaggle_oct3_runner/runner.py"),
+     cls="design")
+word("fig:examples: mapped-back members coincide", "the mapped-back\nmembers coincide",
+     'assert np.allclose(members["fog_drift"][1], members["fog_diffuse"][1]' in _mf
+     and 'assert np.allclose(_im[f"drift_v{key}_inv"]' in _mf, cls="design")
+_imx = __import__("numpy").load(os.path.join(ROOT, "oct27/imnet-examples/output/imnet_examples.npz"))
+word("fig:examples: four of the six ImageNet v", "at four of the six $v$ of Section",
+     len(_imx["v"]) == 4 and set(float(v) for v in _imx["v"]) <= set(_imv) and len(_imv) == 6, cls="design")
+
+word("introduction: the control's Bayes risk is flat before float32 rounding", "so the Bayes risk of the blurred images, before they are rounded to\n\\texttt{float32}, stays flat there",
+     "images stored in \\texttt{float32} after blurring" in BODY
+     and 'if family == "gauss_blur":' in src("kaggle_cifar10_c/cifar10_c_kaggle.py") and "gaussian_filter(imgs" in src("kaggle_cifar10_c/cifar10_c_kaggle.py"))
+# =========================================================================== augmentation footnote (round 24)
+_aug = src("kaggle_oct3_runner/runner.py")
+_aug = _aug[_aug.index("def augment_batch"):_aug.index("def ", _aug.index("def augment_batch") + 10)]
+word("augmentation footnote: why one crop per batch", "A per-sample crop built from one slice per image fragmented GPU\nmemory and ended long runs with an out-of-memory error",
+     "fragmentation" in _aug and "OOM" in _aug, cls="design")
+word("augmentation footnote: the 200-epoch runs crop per sample", "The 200-epoch runs use per-sample crops and flips, drawn in a single\nindexing operation",
+     "if FULL_BUDGET:" in _aug and "per-sample crop and flip in one indexing operation" in _aug, cls="design")
 # =========================================================================== generated tables
 with tempfile.TemporaryDirectory() as tmp:
     env = dict(os.environ, TABLES_OUT=tmp)
@@ -1723,7 +1758,10 @@ word("Appendix A: ImageNet result moved to the abstract's first evidence", "the 
      and 0 <= BODY.find("Six pretrained ImageNet classifiers never") < BODY.find("On CIFAR-10, fog-trained"))
 word("introduction: predictions and rules written before their runs", "Our main predictions and decision rules were written before their runs",
      all(src(f) for f in ("PREREG_v3.md", "PREREG_v4_fog_ablation.md", "PREREG_v5_dann_lambda.md", "PREREG_v6_tent_hyperparams.md"))
-     and len(glob.glob(os.path.join(ROOT, "rules", "2026-*.md"))) == 5, cls="design")
+     # the five rule documents the paper reports (the 27 October one enters with its results, round D)
+     and all(os.path.exists(os.path.join(ROOT, "rules", f)) for f in (
+         "2026-10-02_matched_fog_pairs.md", "2026-10-05_first_layer_padding.md", "2026-10-05_cifar10c_padding.md",
+         "2026-10-05_retraining_and_normalization.md", "2026-10-21_imagenet_and_single_blur.md")), cls="design")
 word("introduction: two predictions failed", "including two failed predictions", _prereg_outcomes.count("Failed") == 2)
 word("introduction: what is classical and what is new", "are classical;\nwhat is new here is to apply them along a corruption semigroup",
      "label{thm:certified}" in BODY and "hansen1974comparison" in BODY, cls="design")
