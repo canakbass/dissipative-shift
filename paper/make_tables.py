@@ -63,32 +63,22 @@ with open(f"{OUT}/killtest_table.tex", "w") as f:
     f.write("\n".join(lines) + "\n")
 print("killtest_table.tex written")
 
-# ---------------- CIFAR-10 full table (corrected corruptions, +BN-adapt) ----------------
-# Oracle, frozen, BN-adapt, TENT and EATA all
-# come from one run family (kaggle_cifar10_c_bnadapt*), because that run computes all
-# of them from the same frozen model. An earlier version took BN-adapt from this run
-# and TENT/EATA from a different one, which compared two different model instances and
-# produced meaningless single-point claims such as "BN-adapt beats TENT". DANN has no
-# oracle of its own, so it is paired with the same-seed oracle from this run -- not
-# with the mean, which would hide the oracle's own seed-to-seed variance inside DANN's
-# standard deviation.
-bn_dirs = {1: "kaggle_cifar10_c_bnadapt/output_seed1", 2: "kaggle_cifar10_c_bnadapt/output_seed2", 3: "kaggle_cifar10_c_bnadapt_b/output_seed3"}
-bn_rows_by_seed = {}
-for seed, d in bn_dirs.items():
-    bn_rows_by_seed[seed] = [json.loads(l) for l in open(f"{BASE}/{d}/cifar10_c_results_bnadapt_seed{seed}.jsonl")]
-
-# blur_heat (the stochastic heat equation) comes from separate runs, but those runs
-# also compute all five conditions from a single frozen model, so they can be appended
-# directly.
-bh_dirs = {1: "kaggle_cifar10_c_bnadapt_blurheat/output_seed1",
-           2: "kaggle_cifar10_c_bnadapt_blurheat/output_seed2",
-           3: "kaggle_blurheat_bnadapt_s3/output_seed3"}
-for seed, d in bh_dirs.items():
-    p = f"{BASE}/{d}/cifar10_c_results_bnadapt_blurheat_seed{seed}.jsonl"
-    if os.path.exists(p):
-        bn_rows_by_seed[seed] += [json.loads(l) for l in open(p)]
-    else:
-        print(f"WARNING: blur_heat seed{seed} missing ({p})")
+# ---------------- CIFAR-10 full table: the main run (TENT and EATA with Adam) ----------------
+# Oracle, frozen, BN-adapt, TENT and EATA all come from one run, which computes all of them
+# from the same frozen model: oct3/adam-main for the blurs and fog, kaggle_tent_fixed for
+# noise. An earlier version took BN-adapt from one run and TENT/EATA from a different one,
+# which compared two different model instances and produced meaningless single-point claims
+# such as "BN-adapt beats TENT". DANN has no oracle of its own, so it is paired with the
+# same-seed oracle from this run -- not with the mean, which would hide the oracle's own
+# seed-to-seed variance inside DANN's standard deviation.
+import glob
+bn_rows_by_seed = {1: [], 2: [], 3: []}
+for p_ in sorted(glob.glob(f"{BASE}/oct3/adam-main-s[0-9]/output/cifar10_c_results_adam_main_seed*.jsonl")) + \
+        [f"{BASE}/kaggle_tent_fixed_s{s_}/output/cifar10_c_results_tentfixed_seed{s_}.jsonl" for s_ in (1, 2, 3)]:
+    for l in open(p_):
+        r = json.loads(l)
+        r["family"] = {"blurfft_s15_a01": "blur_heat"}.get(r["family"], r["family"])
+        bn_rows_by_seed[r["seed"]].append(r)
 
 dann_rows_by_seed = {}
 for seed in [1, 2, 3]:
@@ -145,7 +135,7 @@ def ms(vals, sign=True):
 
 
 lines = [r"\begin{table}[!htbp]",
-         r"\caption{CIFAR-10, every $\Delta_X(t)$ of the main run (measured avoidable error), mean $\pm$ standard deviation over three seeds; the errors themselves are in the result files of the archive; $\dagger$ marks the labelled training severities of the frozen model and DANN (each DANN model also sees unlabelled images at its target severity). TENT and EATA use the SGD setting (Section~\ref{sec:adaptation}). DANN comes from a separate run, paired with the same-seed oracle of the main run; oracles differ between runs by up to $0.027$, and Appendix~\ref{app:dann} compares DANN without the oracle. In the control the Bayes risk is flat at the severities used, so the oracle's rise there is slack (Section~\ref{sec:oracle}). At fog $t=4$ the oracle is at $0.84$, near chance ($0.9$).}",
+         r"\caption{CIFAR-10, every $\Delta_X(t)$ of the main run (measured avoidable error), mean $\pm$ standard deviation over three seeds; the errors themselves are in the result files of the archive; $\dagger$ marks the labelled training severities of the frozen model and DANN (each DANN model also sees unlabelled images at its target severity). TENT and EATA use Adam at $10^{-3}$, one step per batch (Section~\ref{sec:adaptation}); Table~\ref{tab:sgd-all} gives the SGD run. DANN comes from a separate run, paired with the same-seed oracle of the main run; oracles differ between runs by up to $0.065$, and Appendix~\ref{app:dann} compares DANN without the oracle. In the control the Bayes risk is flat at the severities used, so the oracle's rise there is slack (Section~\ref{sec:oracle}). At fog $t=4$ the oracle is at $0.84$, near chance ($0.9$).}",
          r"\centering\scriptsize\setlength{\tabcolsep}{2.5pt}",
          r"\begin{tabular}{llrrrrrl}", r"\toprule",
          r"Family & $t$ & $\Delta_{\text{frozen}}$ & $\Delta_{\text{BN-adapt}}$ & $\Delta_{\text{TENT}}$ & $\Delta_{\text{EATA}}$ & $\Delta_{\text{DANN}}$ & \\", r"\midrule"]
@@ -160,35 +150,77 @@ with open(f"{OUT}/cifar_table.tex", "w") as f:
     f.write("\n".join(lines) + "\n")
 print("cifar_table.tex written")
 
-# ---------------- reruns with Adam as the adaptation optimizer (3 October) ----------------
-import glob
-AM = []
-for p in sorted(glob.glob(f"{BASE}/oct3/adam-main-s[0-9]/output/cifar10_c_results_adam_main_seed*.jsonl")):
-    AM += [json.loads(l) for l in open(p)]
-am_names = {"blurfft_s15_a01": "Heat-equation blur", "fog_beer_lambert": "OU fog", "gauss_blur": "Deterministic blur (control)"}
+# ---------------- the SGD run: TENT and EATA at SGD (momentum 0.9, 1e-3) ----------------
+bn_dirs = {1: "kaggle_cifar10_c_bnadapt/output_seed1", 2: "kaggle_cifar10_c_bnadapt/output_seed2", 3: "kaggle_cifar10_c_bnadapt_b/output_seed3"}
+bh_dirs = {1: "kaggle_cifar10_c_bnadapt_blurheat/output_seed1", 2: "kaggle_cifar10_c_bnadapt_blurheat/output_seed2",
+           3: "kaggle_blurheat_bnadapt_s3/output_seed3"}
+SGD_RUN = {"gauss_noise": [], "blur_heat": [], "fog_beer_lambert": [], "gauss_blur": []}
+for s_, d in bn_dirs.items():
+    for l in open(f"{BASE}/{d}/cifar10_c_results_bnadapt_seed{s_}.jsonl"):
+        r = json.loads(l)
+        SGD_RUN[r["family"]].append(r)
+for s_, d in bh_dirs.items():
+    for l in open(f"{BASE}/{d}/cifar10_c_results_bnadapt_blurheat_seed{s_}.jsonl"):
+        SGD_RUN["blur_heat"].append(json.loads(l))
 lines = [r"\begin{table}[!htbp]",
-         r"\caption{The four families rerun with Adam: oracle error and $\Delta_X(t)$, three seeds, mean $\pm$ standard deviation, one run per seed (noise in its own runs); $\dagger$: training severities.}",
+         r"\caption{SGD run: TENT and EATA at SGD, momentum $0.9$, $10^{-3}$, one step per batch; oracle error and $\Delta_X(t)$, three seeds, mean $\pm$ standard deviation; $\dagger$: training severities. Oracles, frozen models and BN-adapt were trained and evaluated as in the main run (Table~\ref{tab:app-cifar}), in a separate run.}",
          r"\centering\scriptsize\setlength{\tabcolsep}{2.5pt}\renewcommand{\arraystretch}{0.85}",
          r"\begin{tabular}{llrrrrrl}", r"\toprule",
          r"Family & $t$ & $\mathrm{Err}_{\text{oracle}}$ & $\Delta_{\text{frozen}}$ & $\Delta_{\text{BN-adapt}}$ & $\Delta_{\text{TENT}}$ & $\Delta_{\text{EATA}}$ & \\", r"\midrule"]
-FX = []
-for s_ in (1, 2, 3):
-    FX += [json.loads(l) for l in open(f"{BASE}/kaggle_tent_fixed_s{s_}/output/cifar10_c_results_tentfixed_seed{s_}.jsonl")]
-for t in sorted({r["t"] for r in FX}):
-    rs = [r for r in FX if r["t"] == t]
-    dagger = r"$\dagger$" if rs[0]["is_train_severity"] else ""
-    cells = [ms([r[k] for r in rs], k != "err_oracle") for k in ("err_oracle", "delta_frozen", "delta_bnadapt", "delta_tent", "delta_eata")]
-    lines.append(f"Gaussian noise & {_hu(t, 3)} & " + " & ".join(cells) + f" & {dagger} \\\\")
-for fam in ("blurfft_s15_a01", "fog_beer_lambert", "gauss_blur"):
-    for t in sorted({r["t"] for r in AM if r["family"] == fam}):
-        rs = [r for r in AM if r["family"] == fam and r["t"] == t]
+for fam in ("gauss_noise", "blur_heat", "fog_beer_lambert", "gauss_blur"):
+    for t in sorted({r["t"] for r in SGD_RUN[fam]}):
+        rs = [r for r in SGD_RUN[fam] if r["t"] == t]
         dagger = r"$\dagger$" if rs[0]["is_train_severity"] else ""
         cells = [ms([r[k] for r in rs], k != "err_oracle") for k in ("err_oracle", "delta_frozen", "delta_bnadapt", "delta_tent", "delta_eata")]
-        lines.append(f"{am_names[fam]} & {_hu(t, 3)} & " + " & ".join(cells) + f" & {dagger} \\\\")
-lines += [r"\bottomrule", r"\end{tabular}", r"\label{tab:adam-all}", r"\end{table}"]
-with open(f"{OUT}/adam_table.tex", "w") as f:
+        lines.append(f"{fam_names[fam]} & {_hu(t, 3)} & " + " & ".join(cells) + f" & {dagger} \\\\")
+lines += [r"\bottomrule", r"\end{tabular}", r"\label{tab:sgd-all}", r"\end{table}"]
+with open(f"{OUT}/sgd_table.tex", "w") as f:
     f.write("\n".join(lines) + "\n")
-print("adam_table.tex written")
+print("sgd_table.tex written")
+
+# ---------------- single-model blur pair: three recipes (21 and 27 October) ----------------
+_facts = json.load(open(f"{BASE}/paper/facts.json"))
+_BB = [_facts["blur_joint"], _facts["blur_joint_ps15"], _facts["blur_joint_full"]]
+
+
+def _pair(a, b, nd=3):
+    return f"{_hu(a, nd)} / {_hu(b, nd)}"
+
+
+lines = [r"\begin{table}[!htbp]",
+         r"\caption{Single-model blur pair at $t = 2$: one frozen model per seed, trained on clean images and on $t = 0.05$ and $0.1$ of both blurs (a fifth of the images each), three seeds; det.\ is deterministic blur, heat heat-equation blur. $R$ is the error BN-adapt removes under deterministic blur over that under heat-equation blur. The rule, fixed before each run, calls the result replicating if $R > 1$ in every seed and $R \ge 2$ from seed means, weakening if only the first holds, and not replicating otherwise. $R$ does not involve the oracle. The last two ratios do: they are measured against oracles retrained at $t = 2$ with the run's own recipe, and inherit their slack. The first column is the rerun of Section~\ref{sec:cifar} (one crop offset and flip per batch); the other two use per-sample crops and flips.}",
+         r"\label{tab:blur-budget}", r"\centering\scriptsize\setlength{\tabcolsep}{4pt}",
+         r"\begin{tabular}{lccc}", r"\toprule",
+         r" & 15 epochs, per batch & 15 epochs, per sample & 200 epochs, per sample \\", r"\midrule",
+         r"$R$ in seeds 1, 2, 3 & " + " & ".join(", ".join(_hu(x, 1) for x in b["ratio_per_seed"]) for b in _BB) + r" \\",
+         r"$R$ from seed means & " + " & ".join(_hu(b["ratio_of_means"], 1) for b in _BB) + r" \\",
+         r"Rule & " + " & ".join(b["outcome"] for b in _BB) + r" \\",
+         r"\addlinespace",
+         r"Frozen error, det.\ / heat & " + " & ".join(_pair(b["frozen_det"], b["frozen_heat"]) for b in _BB) + r" \\",
+         r"Error BN-adapt removes, det.\ / heat & " + " & ".join(_pair(b["bn_removes_det"], b["bn_removes_heat"]) for b in _BB) + r" \\",
+         r"Frozen model's clean error & " + " & ".join(_hu(b["clean"], 3) for b in _BB) + r" \\",
+         r"\addlinespace",
+         r"Oracle error, det.\ / heat & " + " & ".join(_pair(b["oracle_det"], b["oracle_heat"]) for b in _BB) + r" \\",
+         r"Ratio of $\Delta_{\text{frozen}}$, det.\ over heat & " + " & ".join(_hu(b["gap_ratio"], 2) for b in _BB) + r" \\",
+         r"Ratio of recovered fractions & " + " & ".join(_hu(b["recovered_ratio"], 2) for b in _BB) + r" \\",
+         r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+with open(f"{OUT}/blur_budget_table.tex", "w") as f:
+    f.write("\n".join(lines) + "\n")
+print("blur_budget_table.tex written")
+
+# ---------------- fog oracle against the noise oracle at equal Bayes risk (main run; was a hand table) ----------------
+_eq = _facts["fog_noise_eq"]
+lines = [r"\begin{table}[!htbp]",
+         r"\caption{Fog oracle against the noise oracle at the equivalent severity $t_{\text{noise}} = v(t)/2$, where by Proposition~\ref{prop:equivalence} the Bayes risks are equal. Three-seed means of the main run; the noise oracle is interpolated between grid points. At $t=0$ the two tasks are identical, so that row measures run-to-run variation between the two families' oracles. Fog at $t=2$ and $t=4$ corresponds to $t_{\text{noise}} = " + _hu(_facts["fog_t2_tnoise"], 3) + "$ and $" + _hu(_facts["fog_t4_tnoise"], 1) + r"$, outside the noise grid.}",
+         r"\label{tab:fog-noise}", r"\centering", r"\scriptsize", r"\begin{tabular}{ccccc}", r"\toprule",
+         r"Fog $t$ & $t_{\text{noise}}$ & Fog oracle & Noise oracle & Difference \\", r"\midrule"]
+for t in ("0.0", "0.1", "0.25", "0.5", "1.0"):
+    e = _eq[t]
+    lines.append(f"{float(t):.2f} & {_hu(e['t_noise'], 4)} & {_hu(e['fog_oracle'], 4)} & {_hu(e['noise_oracle'], 4)} & ${_hu(e['diff'], 4, True)}$ \\\\")
+lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+with open(f"{OUT}/fog_noise_table.tex", "w") as f:
+    f.write("\n".join(lines) + "\n")
+print("fog_noise_table.tex written")
 
 # ---------------- blur factorial: error removed by BN-adapt (3 October) ----------------
 FBR = []
@@ -196,7 +228,7 @@ for pat in ("blur-factorial-s[0-9]/output/cifar10_c_results_factorial_seed*.json
             "blur-factorial-extra-s[0-9]/output/cifar10_c_results_factorial_extra_seed*.jsonl"):
     for p in sorted(glob.glob(f"{BASE}/oct3/{pat}")):
         FBR += [json.loads(l) for l in open(p)]
-MAIN = {}
+MAIN = {}   # the SGD run, from which the factorial's heat-equation cell was taken
 for s_, d in {1: "kaggle_cifar10_c_bnadapt/output_seed1", 2: "kaggle_cifar10_c_bnadapt/output_seed2",
               3: "kaggle_cifar10_c_bnadapt_b/output_seed3"}.items():
     for l in open(f"{BASE}/{d}/cifar10_c_results_bnadapt_seed{s_}.jsonl"):
@@ -215,7 +247,7 @@ def removed(rs):
 
 
 lines = [r"\begin{table}[t]",
-         r"\caption{Error removed by BN-adapt, $\mathrm{Err}_{\text{frozen}} - \mathrm{Err}_{\text{BN-adapt}}$, at held-out severities, mean $\pm$ standard deviation over three seeds. The four right columns are a factorial on one periodic Fourier operator, with the noise term ($\sigma_{\text{blur}}$) and the contrast floor ($a_{\min}$) on or off; its last cell, heat-equation blur, is from the main run. The left column, the main run's deterministic blur, is not part of it. Only the noise term changes the Bayes risk.}",
+         r"\caption{Error removed by BN-adapt, $\mathrm{Err}_{\text{frozen}} - \mathrm{Err}_{\text{BN-adapt}}$, at held-out severities, mean $\pm$ standard deviation over three seeds. The four right columns are a factorial on one periodic Fourier operator, with the noise term ($\sigma_{\text{blur}}$) and the contrast floor ($a_{\min}$) on or off; its last cell, heat-equation blur, is from the SGD run. The left column, the SGD run's deterministic blur, is not part of it. Only the noise term changes the Bayes risk.}",
          r"\label{tab:factorial}", r"\centering\footnotesize\setlength{\tabcolsep}{4pt}",
          r"\begin{tabular}{cccccc}", r"\toprule",
          r" & Reflect-padded, & \multicolumn{4}{c}{Periodic Fourier operator} \\",

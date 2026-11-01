@@ -29,27 +29,42 @@ def sd(xs):
 
 
 # ------------------------------------------------------------------ CIFAR main
+# The main run (R) is the Adam run: TENT and EATA with Adam at 1e-3, one step per batch, as the run
+# plan and the TENT test document required. Every arm (oracles, frozen models, BN-adapt) was
+# retrained in it: oct3/adam-main for the two blurs and fog, kaggle_tent_fixed for noise.
+# The earlier run with TENT and EATA at SGD (momentum 0.9, 1e-3) is the SGD run (R_SGD); the
+# quantities derived from it carry the sgd_ prefix (_run_facts below computes both).
+import glob as _glob
 BN = {1: "kaggle_cifar10_c_bnadapt/output_seed1",
       2: "kaggle_cifar10_c_bnadapt/output_seed2",
       3: "kaggle_cifar10_c_bnadapt_b/output_seed3"}
 BH = {1: "kaggle_cifar10_c_bnadapt_blurheat/output_seed1",
       2: "kaggle_cifar10_c_bnadapt_blurheat/output_seed2",
       3: "kaggle_blurheat_bnadapt_s3/output_seed3"}
-R = {}
+R_SGD = {}
 for s, d in BN.items():
     for r in load(f"{d}/cifar10_c_results_bnadapt_seed{s}.jsonl"):
-        R.setdefault((r["family"], r["t"]), {})[s] = r
+        R_SGD.setdefault((r["family"], r["t"]), {})[s] = r
 for s, d in BH.items():
     for r in load(f"{d}/cifar10_c_results_bnadapt_blurheat_seed{s}.jsonl"):
-        R.setdefault((r["family"], r["t"]), {})[s] = r
+        R_SGD.setdefault((r["family"], r["t"]), {})[s] = r
+MAIN_FILES = (sorted(os.path.relpath(p, BASE) for p in _glob.glob(os.path.join(
+    BASE, "oct3/adam-main-s[0-9]/output/cifar10_c_results_adam_main_seed*.jsonl")))
+    + [f"kaggle_tent_fixed_s{s}/output/cifar10_c_results_tentfixed_seed{s}.jsonl" for s in (1, 2, 3)])
+R = {}
+for p in MAIN_FILES:
+    for r in load(p):
+        R.setdefault(({"blurfft_s15_a01": "blur_heat"}.get(r["family"], r["family"]), r["t"]), {})[r["seed"]] = r
+assert set(R) == set(R_SGD) and all(sorted(v) == [1, 2, 3] for v in R.values())
+F["main_files"] = MAIN_FILES
 
 
-def m(fam, t, field):
-    return mean([r[field] for r in R[(fam, t)].values()])
+def m(fam, t, field, RR=None):
+    return mean([r[field] for r in (R if RR is None else RR)[(fam, t)].values()])
 
 
-def s_(fam, t, field):
-    return sd([r[field] for r in R[(fam, t)].values()])
+def s_(fam, t, field, RR=None):
+    return sd([r[field] for r in (R if RR is None else RR)[(fam, t)].values()])
 
 
 def held_out(fam):
@@ -58,70 +73,6 @@ def held_out(fam):
 
 FAMS = ["gauss_noise", "blur_heat", "fog_beer_lambert", "gauss_blur"]
 
-# blur pair, oracle-free
-for fam in ("gauss_blur", "blur_heat"):
-    F[f"{fam}_t2_frozen"] = m(fam, 2.0, "err_frozen")
-    F[f"{fam}_t2_oracle"] = m(fam, 2.0, "err_oracle")
-    F[f"{fam}_t2_bn_removes"] = m(fam, 2.0, "err_frozen") - m(fam, 2.0, "err_bnadapt")
-    F[f"{fam}_t2_tent_removes"] = m(fam, 2.0, "err_frozen") - m(fam, 2.0, "err_tent")
-F["blur_ratio_bn"] = F["gauss_blur_t2_bn_removes"] / F["blur_heat_t2_bn_removes"]
-F["blur_ratio_tent"] = F["gauss_blur_t2_tent_removes"] / F["blur_heat_t2_tent_removes"]
-F["blur_ratio_bn_per_seed"] = {
-    s: (R[("gauss_blur", 2.0)][s]["err_frozen"] - R[("gauss_blur", 2.0)][s]["err_bnadapt"])
-    / (R[("blur_heat", 2.0)][s]["err_frozen"] - R[("blur_heat", 2.0)][s]["err_bnadapt"]) for s in (1, 2, 3)}
-
-# recovery fractions (ratio of three-seed means), SGD run
-for fam in FAMS:
-    recs = {t: 100 * (1 - m(fam, t, "delta_tent") / m(fam, t, "delta_frozen")) for t in held_out(fam)}
-    F[f"rec_sgd_{fam}"] = recs
-    F[f"rec_sgd_{fam}_min"] = min(recs.values())
-    F[f"rec_sgd_{fam}_max"] = max(recs.values())
-# control: slack-corrected bound at t=2
-F["control_slack_t2"] = m("gauss_blur", 2.0, "err_oracle") - m("gauss_blur", 0.0, "err_oracle")
-F["control_rec_t2_corrected"] = 100 * F["gauss_blur_t2_tent_removes"] / (
-    m("gauss_blur", 2.0, "delta_frozen") + F["control_slack_t2"])
-F["control_oracle_curve"] = {t: m("gauss_blur", t, "err_oracle") for t in sorted(t for f, t in R if f == "gauss_blur")}
-
-# BN / TENT / EATA spread under SGD
-spread = []
-for fam in FAMS:
-    for t in held_out(fam):
-        v = [m(fam, t, k) for k in ("err_bnadapt", "err_tent", "err_eata")]
-        spread.append(max(v) - min(v))
-F["sgd_bn_tent_eata_spread_max"] = max(spread)
-# TENT against EATA alone at the original SGD setting (Appendix G: "to within ...")
-F["sgd_tent_eata_diff_max"] = max(abs(m(fam, t, "err_tent") - m(fam, t, "err_eata")) for fam in FAMS for t in held_out(fam))
-noise_spread = [max(m("gauss_noise", t, k) for k in ("err_bnadapt", "err_tent", "err_eata"))
-                - min(m("gauss_noise", t, k) for k in ("err_bnadapt", "err_tent", "err_eata"))
-                for t in held_out("gauss_noise")]
-F["sgd_noise_spread_max"] = max(noise_spread)
-
-# monotonicity
-diss = ["gauss_noise", "blur_heat", "fog_beer_lambert"]
-tot = ok = 0
-for fam in diss:
-    ts = sorted(t for f, t in R if f == fam)
-    for s in (1, 2, 3):
-        for a, b in zip(ts, ts[1:]):
-            tot += 1
-            ok += R[(fam, b)][s]["err_oracle"] >= R[(fam, a)][s]["err_oracle"]
-F["mono_total"], F["mono_ok"] = tot, ok
-ts = sorted(t for f, t in R if f == "gauss_blur")
-inv_all, inv_held, inv_list = 0, [], []
-for s in (1, 2, 3):
-    for a, b in zip(ts, ts[1:]):
-        d = R[("gauss_blur", b)][s]["err_oracle"] - R[("gauss_blur", a)][s]["err_oracle"]
-        if d < 0:
-            inv_all += 1
-            inv_list.append((s, a, b, d))
-            if a >= 0.25:
-                inv_held.append((s, a, b, d))
-F["control_inversions"] = inv_all
-F["control_inversions_heldout"] = inv_held
-F["control_inversion_list"] = inv_list
-F["control_comparisons"] = 3 * (len(ts) - 1)  # (seed, adjacent-severity) pairs of the control oracle
-F["control_inversion_max"] = -min(d for *_, d in inv_list)
-F["control_t0_seeds"] = [R[("gauss_blur", 0.0)][s]["err_oracle"] for s in (1, 2, 3)]
 
 # ------------------------------------------------------------------ fog = noise
 def v_eq(t, a, sig):
@@ -131,48 +82,13 @@ def v_eq(t, a, sig):
 nt = sorted(t for f, t in R if f == "gauss_noise")
 
 
-def noise_interp(field, tn):
-    return float(np.interp(tn, nt, [m("gauss_noise", t, field) for t in nt]))
+def noise_interp(field, tn, RR=None):
+    return float(np.interp(tn, nt, [m("gauss_noise", t, field, RR) for t in nt]))
 
 
-eq = {}
-for t in sorted(t for f, t in R if f == "fog_beer_lambert"):
-    tn = float(v_eq(t, 1.0, 0.2) / 2)
-    row = dict(t_noise=tn, fog_oracle=m("fog_beer_lambert", t, "err_oracle"))
-    if tn <= max(nt):
-        row["noise_oracle"] = noise_interp("err_oracle", tn)
-        row["diff"] = row["fog_oracle"] - row["noise_oracle"]
-    eq[t] = row
-F["fog_noise_eq"] = eq
-diffs = [abs(r["diff"]) for r in eq.values() if "diff" in r]
-F["fog_noise_mean_absdiff"] = float(np.mean(diffs))
-F["fog_noise_max_absdiff"] = float(np.max(diffs))
-F["fog_noise_t0_diff"] = eq[0.0]["diff"]
-# slopes of the noise oracle between grid points: decreasing slopes mean the curve is
-# concave on the grid, so linear interpolation lies below it (understates the noise
-# oracle and overstates fog - noise differences)
-no = [m("gauss_noise", t, "err_oracle") for t in nt]
-slopes = [(no[i + 1] - no[i]) / (nt[i + 1] - nt[i]) for i in range(len(nt) - 1)]
-F["noise_oracle_slopes"] = slopes
-F["noise_oracle_concave"] = all(slopes[i + 1] <= slopes[i] for i in range(len(slopes) - 1))
-F["fog_t2_tnoise"] = eq[2.0]["t_noise"]
-F["fog_t4_tnoise"] = eq[4.0]["t_noise"]
-F["fog_t1_tnoise"] = eq[1.0]["t_noise"]
+for t, k in ((1.0, "fog_t1_tnoise"), (2.0, "fog_t2_tnoise"), (4.0, "fog_t4_tnoise")):
+    F[k] = float(v_eq(t, 1.0, 0.2) / 2)
 F["noise_grid_max"] = max(nt)
-
-# matched-information fog vs noise, descriptive
-tn = eq[1.0]["t_noise"]
-F["match_fog_t1"] = dict(
-    oracle=m("fog_beer_lambert", 1.0, "err_oracle"), frozen=m("fog_beer_lambert", 1.0, "err_frozen"),
-    bn_removes=m("fog_beer_lambert", 1.0, "err_frozen") - m("fog_beer_lambert", 1.0, "err_bnadapt"),
-    tent_rec=100 * (m("fog_beer_lambert", 1.0, "err_frozen") - m("fog_beer_lambert", 1.0, "err_tent"))
-    / m("fog_beer_lambert", 1.0, "delta_frozen"),
-    horizon=tn / float(v_eq(0.25, 1.0, 0.2) / 2))
-nf = {k: noise_interp(k, tn) for k in ("err_oracle", "err_frozen", "err_bnadapt", "err_tent")}
-F["match_noise_eq"] = dict(
-    oracle=nf["err_oracle"], frozen=nf["err_frozen"], bn_removes=nf["err_frozen"] - nf["err_bnadapt"],
-    tent_rec=100 * (nf["err_frozen"] - nf["err_tent"]) / (nf["err_frozen"] - nf["err_oracle"]),
-    horizon=tn / 0.01)
 
 # ------------------------------------------------------------------ fog ablation
 A = {}
@@ -207,7 +123,7 @@ for (fam, t), rs in A.items():
         row["rec"] = 100 * row["tent_removes"] / row["d_frozen"]
         row["rec_per_seed"] = [100 * (r["err_frozen"] - r["err_tent"]) / (r["err_frozen"] - r["err_oracle"]) for r in rs]
     if tn <= max(nt):
-        row["noise_oracle"] = noise_interp("err_oracle", tn)
+        row["noise_oracle"] = noise_interp("err_oracle", tn, R_SGD)   # the SGD run's noise oracle
     abl[f"{fam}@{t}"] = row
 F["ablation"] = abl
 F["abl_drift_rise"] = abl["fog_drift@3.0"]["oracle"] - abl["fog_drift@0.0"]["oracle"]
@@ -235,14 +151,15 @@ V2 = {}
 for s in (1, 2, 3):
     for r in load(f"kaggle_cifar10_c/output_seed{s}_v2fix/cifar10_c_results_seed{s}_v2fix.jsonl"):
         V2.setdefault((r["family"], r["t"]), []).append(r["err_tent"])
-nuis = {k: abs(mean(V2[k]) - m(k[0], k[1], "err_tent")) for k in V2}
+# TENT at SGD in two trainings: the SGD run and the earlier v2fix run
+nuis = {k: abs(mean(V2[k]) - m(k[0], k[1], "err_tent", R_SGD)) for k in V2}
 F["tent_cross_run_max"] = max(nuis[k] for k in nuis if not R[k][1]["is_train_severity"])
 yard = F["tent_cross_run_max"]
 dann = {}
 for k in sorted(D):
     if R[k][1]["is_train_severity"]:
         continue
-    diff = mean(D[k]) - m(k[0], k[1], "err_tent")
+    diff = mean(D[k]) - m(k[0], k[1], "err_tent", R_SGD)   # against TENT at SGD
     dann[f"{k[0]}@{k[1]}"] = dict(diff=diff, resolved=abs(diff) > yard)
 F["dann_vs_tent"] = dann
 orig = [v for k, v in dann.items() if not k.startswith("blur_heat")]
@@ -261,14 +178,14 @@ BH2 = {"s1": "kaggle_cifar10_c_blurheat/output_seed1/cifar10_c_results_blurheat_
        "s1_rerun": "kaggle_cifar10_c_blurheat/output_seed1_rerun/cifar10_c_results_blurheat_seed1.jsonl"}
 BH2_23 = ["kaggle_cifar10_c_blurheat/output_seed2/cifar10_c_results_blurheat_seed2.jsonl",
           "kaggle_blurheat_s3/output_seed3/cifar10_c_results_blurheat_seed3.jsonl"]
-heat_runs = {"main": {t: m("blur_heat", t, "err_tent") for t in held_out("blur_heat")}}
+heat_runs = {"sgd": {t: m("blur_heat", t, "err_tent", R_SGD) for t in held_out("blur_heat")}}
 for tag, p1 in BH2.items():
     rows = [{r["t"]: r for r in load(p)} for p in [p1] + BH2_23]
     heat_runs[tag] = {t: mean([rr[t]["err_tent"] for rr in rows]) for t in held_out("blur_heat")}
 s1a = {r["t"]: r["err_tent"] for r in load(BH2["s1"])}
 s1b = {r["t"]: r["err_tent"] for r in load(BH2["s1_rerun"])}
 F["heat_tent_same_seed_max"] = max(abs(s1a[t] - s1b[t]) for t in held_out("blur_heat"))
-F["heat_tent_yardstick"] = {tag: max(abs(heat_runs["main"][t] - heat_runs[tag][t]) for t in held_out("blur_heat"))
+F["heat_tent_yardstick"] = {tag: max(abs(heat_runs["sgd"][t] - heat_runs[tag][t]) for t in held_out("blur_heat"))
                             for tag in BH2}
 dh = {tag: {t: mean(D[("blur_heat", t)]) - heat_runs[tag][t] for t in held_out("blur_heat")} for tag in heat_runs}
 F["dann_heat_vs_tent"] = dh
@@ -283,7 +200,7 @@ LS = load("kaggle_dann_lambda_sweep/output_seed1/cifar10_c_results_dann_lambda_s
 F["lambda_min_ratio"] = {r["t"]: min(r["delta_dann"].values()) / r["delta_frozen"] for r in LS}
 # the pre-specified prediction that the largest lambda_max is worst at every severity
 F["lambda_largest_worst_everywhere"] = all(max(r["delta_dann"], key=lambda k: r["delta_dann"][k]) == max(r["delta_dann"], key=float) for r in LS)
-F["tent_sgd_ratio_noise"] = {t: m("gauss_noise", t, "delta_tent") / m("gauss_noise", t, "delta_frozen")
+F["tent_sgd_ratio_noise"] = {t: m("gauss_noise", t, "delta_tent", R_SGD) / m("gauss_noise", t, "delta_frozen", R_SGD)
                              for t in held_out("gauss_noise")}
 
 # ------------------------------------------------------------------ TENT sweep
@@ -323,7 +240,7 @@ F["fixed"] = fx
 # ------------------------------------------------------------------ Wiener (fixed operator)
 W = {r["t"]: r for r in load("kaggle_wiener_fixed/output/wiener_test_results.jsonl")}
 F["wiener"] = {t: dict(naive=r["err_naive"], best=r["err_wiener_best"], best_eps=r["best_eps"],
-                       oracle=m("gauss_blur", t, "err_oracle"), oracle_sd=s_("gauss_blur", t, "err_oracle"))
+                       oracle=m("gauss_blur", t, "err_oracle", R_SGD), oracle_sd=s_("gauss_blur", t, "err_oracle", R_SGD))   # the first test used the SGD run's oracle
                for t, r in W.items()}
 
 # ------------------------------------------------------------------ kill-tests
@@ -437,16 +354,16 @@ F["f32sat_numpy"] = FS["numpy_version"]
 for key, (fam, t) in {"drift_end": ("fog_drift", 3.0), "diffuse_end": ("fog_diffuse", 8.0)}.items():
     F[f"sep_oracle_{key}"] = mean([r["sep_oracle"] for r in A[(fam, t)]])
     F[f"sep_frozen_{key}"] = mean([r["sep_frozen"] for r in A[(fam, t)]])
-# largest oracle difference between the v2fix run and the BN-adapt run (same seeds)
+# largest oracle difference between two trainings of the same (family, severity, seed):
+# the v2fix run, the SGD run and the main run
 V2O = {}
 for s in (1, 2, 3):
     for r in load(f"kaggle_cifar10_c/output_seed{s}_v2fix/cifar10_c_results_seed{s}_v2fix.jsonl"):
         V2O[(r["family"], r["t"], s)] = r["err_oracle"]
-F["oracle_cross_run_max"] = max(abs(V2O[k] - R[(k[0], k[1])][k[2]]["err_oracle"]) for k in V2O)
-# largest BN-adapt vs TENT gap within one run (what the corrected figure shows)
-F["within_run_bn_tent_max"] = max(abs(m(f, t, "err_bnadapt") - m(f, t, "err_tent")) for (f, t) in R)
-# clean oracle error, mean over families
-F["clean_oracle_mean"] = mean([m(f, 0.0, "err_oracle") for f in FAMS])
+_orc_runs = [V2O] + [{(f, t, s): v[s]["err_oracle"] for (f, t), v in RR.items() for s in v} for RR in (R_SGD, R)]
+F["oracle_cross_run_max"] = max(abs(x[k] - y[k]) for i, x in enumerate(_orc_runs) for y in _orc_runs[i + 1:]
+                                for k in x if k in y)
+F["oracle_cross_run_max_main"] = max(abs(x[k] - R[(k[0], k[1])][k[2]]["err_oracle"]) for x in _orc_runs[:2] for k in x)
 
 
 # ------------------------------------------------------------------ certified quantities (Section 4.2, 5.5)
@@ -471,40 +388,161 @@ def _cert(errs, ub):
     return [max(0.0, e - _z1 * _se(e) - ub) for e in errs]
 
 
-ctl0 = _upper([R[("gauss_blur", 0.0)][s]["err_oracle"] for s in (1, 2, 3)])
-F["cert_control_upper"] = ctl0
-F["cert_control"] = {t: _cert([R[("gauss_blur", t)][s]["err_oracle"] for s in (1, 2, 3)], ctl0)
-                     for t in held_out("gauss_blur")}
-# joint version of the control bound: Bonferroni over the six errors behind it (the three
-# t = 0 oracles that define the upper bound and the three t = 2 oracles), so the three
-# per-seed bounds hold together at 95%
 _z6 = _norm.ppf(1 - 0.05 / 6)
-_u6 = min(e + _z6 * _se(e) for e in [R[("gauss_blur", 0.0)][s]["err_oracle"] for s in (1, 2, 3)])
-F["control_slack_t2_joint"] = sorted(R[("gauss_blur", 2.0)][s]["err_oracle"] - _z6 * _se(R[("gauss_blur", 2.0)][s]["err_oracle"]) - _u6
-                                     for s in (1, 2, 3))
-F["control_rec_t2_corrected_joint"] = 100 * F["gauss_blur_t2_tent_removes"] / (
-    m("gauss_blur", 2.0, "delta_frozen") + F["control_slack_t2_joint"][0])
-# the control gap correction with margins: the smallest per-seed certified slack at t = 2
-# is a lower bound for every seed, so the true gap exceeds Delta_frozen by at least it
-F["control_slack_t2_margin"] = [min(F["cert_control"][2.0]), max(F["cert_control"][2.0])]
-F["control_rec_t2_corrected_margin"] = 100 * F["gauss_blur_t2_tent_removes"] / (
-    m("gauss_blur", 2.0, "delta_frozen") + F["control_slack_t2_margin"][0])
-ngrid = sorted(t for f, t in R if f == "gauss_noise")
-checks = []
-for fam, (a_, s_, _) in PAR.items():
-    for (f, t), rs in A.items():
-        if f != fam or t == 0.0:
-            continue
-        above = [g for g in ngrid if g >= v_eq(t, a_, s_) / 2]
-        if above:
-            checks += _cert([r["err_oracle"] for r in rs], _upper([R[("gauss_noise", above[0])][s]["err_oracle"] for s in (1, 2, 3)]))
-for t in (0.1, 0.25, 0.5, 1.0):
-    above = [g for g in ngrid if g >= v_eq(t, 1.0, 0.2) / 2]
-    checks += _cert([R[("fog_beer_lambert", t)][s]["err_oracle"] for s in (1, 2, 3)],
-                    _upper([R[("gauss_noise", above[0])][s]["err_oracle"] for s in (1, 2, 3)]))
-F["cert_dissipative_n"] = len(checks)
-F["cert_dissipative_positive"] = sorted(c for c in checks if c > 0)
-F["cert_dissipative_expected_by_chance"] = 0.05 * len(checks)
+CE_CIFAR = json.load(open(os.path.join(BASE, "certified_extrapolation_cifar_results.json")))
+
+
+def _run_facts(RR, p):
+    """The quantities of the main families quoted in the text, from one run: R (the main
+    run, no prefix) or R_SGD (prefix sgd_)."""
+    def mm(fam, t, field):
+        return m(fam, t, field, RR)
+
+    def orc(fam, t):
+        return [RR[(fam, t)][s]["err_oracle"] for s in (1, 2, 3)]
+    # blur pair, oracle-free
+    for fam in ("gauss_blur", "blur_heat"):
+        F[f"{p}{fam}_t2_frozen"] = mm(fam, 2.0, "err_frozen")
+        F[f"{p}{fam}_t2_oracle"] = mm(fam, 2.0, "err_oracle")
+        F[f"{p}{fam}_t2_bn_removes"] = mm(fam, 2.0, "err_frozen") - mm(fam, 2.0, "err_bnadapt")
+        F[f"{p}{fam}_t2_tent_removes"] = mm(fam, 2.0, "err_frozen") - mm(fam, 2.0, "err_tent")
+    F[p + "blur_ratio_bn"] = F[p + "gauss_blur_t2_bn_removes"] / F[p + "blur_heat_t2_bn_removes"]
+    F[p + "blur_ratio_tent"] = F[p + "gauss_blur_t2_tent_removes"] / F[p + "blur_heat_t2_tent_removes"]
+    F[p + "blur_ratio_bn_per_seed"] = {
+        s: (RR[("gauss_blur", 2.0)][s]["err_frozen"] - RR[("gauss_blur", 2.0)][s]["err_bnadapt"])
+        / (RR[("blur_heat", 2.0)][s]["err_frozen"] - RR[("blur_heat", 2.0)][s]["err_bnadapt"]) for s in (1, 2, 3)}
+    # recovery fractions (ratio of three-seed means)
+    for fam in FAMS:
+        recs = {t: 100 * (1 - mm(fam, t, "delta_tent") / mm(fam, t, "delta_frozen")) for t in held_out(fam)}
+        rk = "rec_sgd_" if p == "sgd_" else "rec_"    # rec_sgd_*: the name the SGD run's fractions always had
+        F[f"{rk}{fam}"] = recs
+        F[f"{rk}{fam}_min"], F[f"{rk}{fam}_max"] = min(recs.values()), max(recs.values())
+    # control: slack-corrected bound at t=2
+    F[p + "control_slack_t2"] = mm("gauss_blur", 2.0, "err_oracle") - mm("gauss_blur", 0.0, "err_oracle")
+    F[p + "control_rec_t2_corrected"] = 100 * F[p + "gauss_blur_t2_tent_removes"] / (
+        mm("gauss_blur", 2.0, "delta_frozen") + F[p + "control_slack_t2"])
+    F[p + "control_oracle_curve"] = {t: mm("gauss_blur", t, "err_oracle") for t in sorted(t for f, t in RR if f == "gauss_blur")}
+    # BN / TENT / EATA spread
+    F[p + "bn_tent_eata_spread_max"] = max(max(v) - min(v) for fam in FAMS for t in held_out(fam)
+                                           for v in [[mm(fam, t, k) for k in ("err_bnadapt", "err_tent", "err_eata")]])
+    F[p + "tent_eata_diff_max"] = max(abs(mm(fam, t, "err_tent") - mm(fam, t, "err_eata")) for fam in FAMS for t in held_out(fam))
+    F[p + "noise_spread_max"] = max(max(mm("gauss_noise", t, k) for k in ("err_bnadapt", "err_tent", "err_eata"))
+                                    - min(mm("gauss_noise", t, k) for k in ("err_bnadapt", "err_tent", "err_eata"))
+                                    for t in held_out("gauss_noise"))
+    # largest BN-adapt vs TENT gap within one run (what the corrected figure shows)
+    F[p + "within_run_bn_tent_max"] = max(abs(mm(f, t, "err_bnadapt") - mm(f, t, "err_tent")) for (f, t) in RR)
+    # clean oracle error, mean over families
+    F[p + "clean_oracle_mean"] = mean([mm(f, 0.0, "err_oracle") for f in FAMS])
+    # monotonicity
+    tot = ok = 0
+    for fam in ("gauss_noise", "blur_heat", "fog_beer_lambert"):
+        ts = sorted(t for f, t in RR if f == fam)
+        for s in (1, 2, 3):
+            for a, b in zip(ts, ts[1:]):
+                tot += 1
+                ok += RR[(fam, b)][s]["err_oracle"] >= RR[(fam, a)][s]["err_oracle"]
+    F[p + "mono_total"], F[p + "mono_ok"] = tot, ok
+    ts = sorted(t for f, t in RR if f == "gauss_blur")
+    inv_list = [(s, a, b, RR[("gauss_blur", b)][s]["err_oracle"] - RR[("gauss_blur", a)][s]["err_oracle"])
+                for s in (1, 2, 3) for a, b in zip(ts, ts[1:])]
+    inv_list = [x for x in inv_list if x[3] < 0]
+    F[p + "control_inversions"] = len(inv_list)
+    F[p + "control_inversions_heldout"] = [x for x in inv_list if x[1] >= 0.25]
+    F[p + "control_inversion_list"] = inv_list
+    F[p + "control_comparisons"] = 3 * (len(ts) - 1)  # (seed, adjacent-severity) pairs of the control oracle
+    F[p + "control_inversion_max"] = -min(d for *_, d in inv_list)
+    F[p + "control_t0_seeds"] = orc("gauss_blur", 0.0)
+    # fog = noise: the fog oracle against the noise oracle at the same Bayes risk
+    eq = {}
+    for t in sorted(t for f, t in RR if f == "fog_beer_lambert"):
+        tn = float(v_eq(t, 1.0, 0.2) / 2)
+        row = dict(t_noise=tn, fog_oracle=mm("fog_beer_lambert", t, "err_oracle"))
+        if tn <= max(nt):
+            row["noise_oracle"] = noise_interp("err_oracle", tn, RR)
+            row["diff"] = row["fog_oracle"] - row["noise_oracle"]
+        eq[t] = row
+    F[p + "fog_noise_eq"] = eq
+    diffs = [abs(r["diff"]) for r in eq.values() if "diff" in r]
+    F[p + "fog_noise_mean_absdiff"], F[p + "fog_noise_max_absdiff"] = float(np.mean(diffs)), float(np.max(diffs))
+    F[p + "fog_noise_argmax_t"] = max((t for t in eq if "diff" in eq[t]), key=lambda t: abs(eq[t]["diff"]))
+    F[p + "fog_noise_t0_diff"] = eq[0.0]["diff"]
+    # slopes of the noise oracle between grid points: decreasing slopes mean the curve is
+    # concave on the grid, so linear interpolation lies below it (understates the noise
+    # oracle and overstates fog - noise differences)
+    no = [mm("gauss_noise", t, "err_oracle") for t in nt]
+    slopes = [(no[i + 1] - no[i]) / (nt[i + 1] - nt[i]) for i in range(len(nt) - 1)]
+    F[p + "noise_oracle_slopes"] = slopes
+    F[p + "noise_oracle_concave"] = all(slopes[i + 1] <= slopes[i] for i in range(len(slopes) - 1))
+    # matched-information fog vs noise, descriptive
+    tn = eq[1.0]["t_noise"]
+    F[p + "match_fog_t1"] = dict(
+        oracle=mm("fog_beer_lambert", 1.0, "err_oracle"), frozen=mm("fog_beer_lambert", 1.0, "err_frozen"),
+        bn_removes=mm("fog_beer_lambert", 1.0, "err_frozen") - mm("fog_beer_lambert", 1.0, "err_bnadapt"),
+        tent_rec=100 * (mm("fog_beer_lambert", 1.0, "err_frozen") - mm("fog_beer_lambert", 1.0, "err_tent"))
+        / mm("fog_beer_lambert", 1.0, "delta_frozen"),
+        horizon=tn / float(v_eq(0.25, 1.0, 0.2) / 2))
+    nf = {k: noise_interp(k, tn, RR) for k in ("err_oracle", "err_frozen", "err_bnadapt", "err_tent")}
+    F[p + "match_noise_eq"] = dict(
+        oracle=nf["err_oracle"], frozen=nf["err_frozen"], bn_removes=nf["err_frozen"] - nf["err_bnadapt"],
+        tent_rec=100 * (nf["err_frozen"] - nf["err_tent"]) / (nf["err_frozen"] - nf["err_oracle"]),
+        horizon=tn / 0.01)
+    # the control's oracle slack, if its Bayes risk is flat: t = 0 oracles bound R*(0) = R*(t)
+    ctl0 = _upper(orc("gauss_blur", 0.0))
+    F[p + "cert_control_upper"] = ctl0
+    F[p + "cert_control"] = {t: _cert(orc("gauss_blur", t), ctl0) for t in held_out("gauss_blur")}
+    # joint version of the control bound: Bonferroni over the six errors behind it (the three
+    # t = 0 oracles that define the upper bound and the three t = 2 oracles), so the three
+    # per-seed bounds hold together at 95%
+    u6 = min(e + _z6 * _se(e) for e in orc("gauss_blur", 0.0))
+    F[p + "control_slack_t2_joint"] = sorted(e - _z6 * _se(e) - u6 for e in orc("gauss_blur", 2.0))
+    F[p + "control_slack_t2_joint_per_seed"] = [e - _z6 * _se(e) - u6 for e in orc("gauss_blur", 2.0)]
+    F[p + "control_rec_t2_corrected_joint"] = 100 * F[p + "gauss_blur_t2_tent_removes"] / (
+        mm("gauss_blur", 2.0, "delta_frozen") + F[p + "control_slack_t2_joint"][0])
+    # the control gap correction with margins: the smallest per-seed certified slack at t = 2
+    # is a lower bound for every seed, so the true gap exceeds Delta_frozen by at least it
+    F[p + "control_slack_t2_margin"] = [min(F[p + "cert_control"][2.0]), max(F[p + "cert_control"][2.0])]
+    F[p + "control_rec_t2_corrected_margin"] = 100 * F[p + "gauss_blur_t2_tent_removes"] / (
+        mm("gauss_blur", 2.0, "delta_frozen") + F[p + "control_slack_t2_margin"][0])
+    # fog oracles (ablation and main family) against the noise oracle at the next grid point above
+    checks = []
+    for fam, (a_, sg_, _) in PAR.items():
+        for (f, t), rs in A.items():
+            if f != fam or t == 0.0:
+                continue
+            above = [g for g in nt if g >= v_eq(t, a_, sg_) / 2]
+            if above:
+                checks += _cert([r["err_oracle"] for r in rs], _upper(orc("gauss_noise", above[0])))
+    for t in (0.1, 0.25, 0.5, 1.0):
+        above = [g for g in nt if g >= v_eq(t, 1.0, 0.2) / 2]
+        checks += _cert(orc("fog_beer_lambert", t), _upper(orc("gauss_noise", above[0])))
+    F[p + "cert_dissipative_n"] = len(checks)
+    F[p + "cert_dissipative_positive"] = sorted(c for c in checks if c > 0)
+    F[p + "cert_dissipative_expected_by_chance"] = 0.05 * len(checks)
+    # the certified fog generator's interval carried to the noise oracle (Appendix C): the
+    # noise oracle at the smallest grid severity above v_hi(t)/2 bounds the fog Bayes risk
+    tr = {}
+    for t, pt in CE_CIFAR["fog_main"]["points"].items():
+        above = [g for g in nt if g >= pt["v_hi"] / 2]
+        tr[t] = dict(noise_grid_point=above[0] if above else None,
+                     certified_upper=_upper(orc("gauss_noise", above[0])) if above else None,
+                     fog_oracle=mm("fog_beer_lambert", float(t), "err_oracle"))
+    F[p + "ce_transfer"] = tr
+
+
+_run_facts(R, "")
+_run_facts(R_SGD, "sgd_")
+# how far one family's oracle (three-seed mean) moves between the two runs, noise and fog
+F["oracle_mean_cross_run_max_noise_fog"] = max(abs(m(f, t, "err_oracle") - m(f, t, "err_oracle", R_SGD))
+                                              for (f, t) in R if f in ("gauss_noise", "fog_beer_lambert"))
+# chance of at least this many fog certificates against noise oracles if the 5% events were independent
+from scipy.stats import binom as _binom
+for _p in ("", "sgd_"):
+    F[_p + "cert_dissipative_tail"] = float(_binom.sf(len(F[_p + "cert_dissipative_positive"]) - 1,
+                                                       F[_p + "cert_dissipative_n"], 0.05))
+# the transfer bound of the SGD run is the one certified_extrapolation_cifar.py wrote
+assert all(abs((F["sgd_ce_transfer"][t]["certified_upper"] or 0) - (pt["certified_upper"] or 0)) < 1e-9
+           and abs(F["sgd_ce_transfer"][t]["fog_oracle"] - pt["fog_oracle"]) < 1e-6
+           for t, pt in CE_CIFAR["fog_main"]["points"].items())
 
 CE = json.load(open(os.path.join(BASE, "certified_extrapolation_results.json")))
 F["ce_synthetic"] = CE
@@ -566,10 +604,10 @@ pairs = sorted({(round(r["t"], 4), r["v"]) for r in FC if r["family"] == "fog_dr
 dpts = sorted({(round(r["t"], 4), r["v"]) for r in FC if r["family"] == "fog_diffuse" and r["model"] == "clean"})
 fcp = []
 for td, vd in pairs:
-    m = [tD for tD, vD in dpts if abs(vd - vD) / vD < 1e-3]
-    if not m:
+    _mt = [tD for tD, vD in dpts if abs(vd - vD) / vD < 1e-3]
+    if not _mt:
         continue
-    tD = m[0]
+    tD = _mt[0]
     row = dict(t_drift=td, t_diffuse=tD, v=vd)
     for md, mD, tag in (("clean", "clean", "clean"), ("drift_matched", "diffuse_own", "matched")):
         raw = [fcb[("fog_drift", td, md, s)]["err_frozen"] - fcb[("fog_diffuse", tD, mD, s)]["err_frozen"] for s in fc_seeds]
@@ -653,8 +691,8 @@ F["dann_heat_vs_tent_adam"] = dh_adam
 
 # --- one run-to-run yardstick for every family: the largest change in a method's
 # three-seed mean between two independent trainings, at held-out severities. Three
-# trainings exist: the main run, the earlier run with TENT at the SGD setting, and the
-# Adam reruns; BN-adapt has no settings and is computed in the main run and the reruns.
+# trainings exist: the main run (Adam), the SGD run, and the earlier v2fix run with TENT at
+# the SGD setting; BN-adapt has no settings and is computed in the SGD run and the main run.
 _inv = {v: k for k, v in FAMMAP.items()}
 _bn_cross = {}
 for fam in FAMS:
@@ -662,7 +700,7 @@ for fam in FAMS:
         other = ([r["err_bnadapt"] for r in FX[t]] if fam == "gauss_noise" else
                  [r["err_bnadapt"] for r in AM if r["family"] == _inv[fam] and r["t"] == t])
         if len(other) == 3:
-            _bn_cross[f"{fam}@{t}"] = abs(mean([r["err_bnadapt"] for r in R[(fam, t)].values()]) - mean(other))
+            _bn_cross[f"{fam}@{t}"] = abs(mean([r["err_bnadapt"] for r in R_SGD[(fam, t)].values()]) - mean(other))
 F["bn_cross_run"] = _bn_cross
 F["bn_cross_run_max_key"], F["bn_cross_run_max"] = max(_bn_cross.items(), key=lambda kv: kv[1])
 F["yardstick"] = max(F["tent_cross_run_max"], F["bn_cross_run_max"], max(F["heat_tent_yardstick"].values()))
@@ -806,65 +844,78 @@ def _vfog(t, a, s_):
 _bn_src = open(os.path.join(BASE, "kaggle_cifar10_c_bnadapt/cifar10_c_bnadapt_kaggle.py")).read()
 assert "decay = np.exp(-t)" in _bn_src
 _MAIN_FOG = (1.0, float(_re0.search(r"^FOG_SIGMA = ([\d.]+)", _bn_src, _re0.M).group(1)))
-_pts = []
-for s_ in (1, 2, 3):
-    for (f, t), rs in R.items():
-        if f not in ("gauss_noise", "fog_beer_lambert") or s_ not in rs:
+# the Adam run's fog uses the same family (the oct3 runner)
+_o3_src = open(os.path.join(BASE, "kaggle_oct3_runner/runner.py")).read()
+assert "decay = np.exp(-t)" in _o3_src and float(_re0.search(r"^FOG_SIGMA = ([\d.]+)", _o3_src, _re0.M).group(1)) == _MAIN_FOG[1]
+
+
+def _cert_all(RR, p):
+    """The certificates of Section 5.5 with the oracles and frozen models of one run of the
+    main families: R (the main run, no prefix) or R_SGD (prefix sgd_)."""
+    _pts = []
+    for s_ in (1, 2, 3):
+        for (f, t), rs in RR.items():
+            if f not in ("gauss_noise", "fog_beer_lambert") or s_ not in rs:
+                continue
+            v = 2 * t if f == "gauss_noise" else _vfog(t, *_MAIN_FOG)
+            _pts.append((f"main/{f}", "oracle", v, s_, rs[s_]["err_oracle"]))
+            _pts.append((f"main/{f}/frozen", "witness", v, s_, rs[s_]["err_frozen"]))
+    for (f, t), rs in A.items():
+        a_, s__ = PAR[f][0], PAR[f][1]
+        for r in rs:
+            _pts.append((f"abl/{f}", "oracle", _vfog(t, a_, s__), r["seed"], r["err_oracle"]))
+            _pts.append((f"abl/{f}/frozen", "witness", _vfog(t, a_, s__), r["seed"], r["err_frozen"]))
+    for r in FC:
+        _pts.append((f"fc/{r['family']}/{r['model']}", "witness", r["v"], r["seed"], r["err_frozen"]))
+        if r["model"] == "clean":
+            _pts.append((f"fc/{r['family']}", "oracle", r["v"], r["seed"], r["err_oracle"]))
+    # the joint model at 200 epochs, as trained and retrained with reflect padding, GroupNorm,
+    # layer normalization or standardized input: each is a fixed classifier of the corrupted image
+    for tag, pat in (("joint15", "fog-joint-s[0-9]/output/cifar10_c_results_fog_joint_seed*.jsonl"),
+                     ("joint200", "fog-joint-full-s[0-9]/output/cifar10_c_results_fog_joint_full_seed*.jsonl"),
+                     ("joint200_reflect", _FJR), ("joint200_gn", _FJN["fjgn"]), ("joint200_ln", _FJN["fjln"]),
+                     ("joint200_std", _FJN["fjstd"])):
+        for r in _oct3(pat):
+            if r["family"] != "clean":
+                _pts.append((f"{tag}/{r['family']}", "witness", r["v"], r["seed"], r["err_frozen"]))
+    _wit = [(src, v, e, s_) for src, k, v, s_, e in _pts]
+    _zK = _norm.ppf(1 - 0.05 / len(_wit))
+    cert_all = []
+    for src, k, v, s_, e in _pts:
+        if k != "oracle" or v == 0:
             continue
-        v = 2 * t if f == "gauss_noise" else _vfog(t, *_MAIN_FOG)
-        _pts.append((f"main/{f}", "oracle", v, s_, rs[s_]["err_oracle"]))
-        _pts.append((f"main/{f}/frozen", "witness", v, s_, rs[s_]["err_frozen"]))
-for (f, t), rs in A.items():
-    a_, s__ = PAR[f][0], PAR[f][1]
-    for r in rs:
-        _pts.append((f"abl/{f}", "oracle", _vfog(t, a_, s__), r["seed"], r["err_oracle"]))
-        _pts.append((f"abl/{f}/frozen", "witness", _vfog(t, a_, s__), r["seed"], r["err_frozen"]))
-for r in FC:
-    _pts.append((f"fc/{r['family']}/{r['model']}", "witness", r["v"], r["seed"], r["err_frozen"]))
-    if r["model"] == "clean":
-        _pts.append((f"fc/{r['family']}", "oracle", r["v"], r["seed"], r["err_oracle"]))
-# the joint model at 200 epochs, as trained and retrained with reflect padding, GroupNorm,
-# layer normalization or standardized input: each is a fixed classifier of the corrupted image
-for tag, pat in (("joint15", "fog-joint-s[0-9]/output/cifar10_c_results_fog_joint_seed*.jsonl"),
-                 ("joint200", "fog-joint-full-s[0-9]/output/cifar10_c_results_fog_joint_full_seed*.jsonl"),
-                 ("joint200_reflect", _FJR), ("joint200_gn", _FJN["fjgn"]), ("joint200_ln", _FJN["fjln"]),
-                 ("joint200_std", _FJN["fjstd"])):
-    for r in _oct3(pat):
-        if r["family"] != "clean":
-            _pts.append((f"{tag}/{r['family']}", "witness", r["v"], r["seed"], r["err_frozen"]))
-_wit = [(src, v, e, s_) for src, k, v, s_, e in _pts]
-_zK = _norm.ppf(1 - 0.05 / len(_wit))
-cert_all = []
-for src, k, v, s_, e in _pts:
-    if k != "oracle" or v == 0:
-        continue
-    u, who, wv, ws = min((e2 + _zK * _se(e2), src2, v2, s2) for src2, v2, e2, s2 in _wit if v2 >= v - 1e-12)
-    cert_all.append(dict(oracle=src, v=v, seed=s_, slack=e - _z1 * _se(e) - u, witness=who, witness_v=wv, witness_seed=ws))
-_pos = [c for c in cert_all if c["slack"] > 0]
-F["cert_all_n"], F["cert_all_pos"], F["cert_all_K"] = len(cert_all), len(_pos), len(_wit)
-F["cert_all_z"] = float(_zK)
-F["cert_all_expected"] = 0.05 * len(cert_all)
-# the 99 are oracle runs: 21 (family, severity, seed) points were trained twice, in the fog
-# ablation and in the matched-pair run, so they are 78 distinct points
-_pt = lambda c: (c["oracle"].split("/")[-1], round(c["v"], 6), c["seed"])
-F["cert_all_points"] = len({_pt(c) for c in cert_all})
-F["cert_all_points_pos"] = len({_pt(c) for c in cert_all if c["slack"] > 0})
-F["cert_all_max"] = max(c["slack"] for c in _pos)
-F["cert_all_by_joint200"] = sum(c["witness"].startswith("joint200") for c in _pos)
-F["cert_all_by_witness"] = {w: sum(c["witness"] == w for c in _pos) for w in sorted({c["witness"] for c in _pos})}
-F["cert_all_by_15epoch"] = sum(not c["witness"].startswith("joint200") for c in _pos)   # every other witness is a 15-epoch model
-_o15 = [c for c in _pos if not c["witness"].startswith("joint200")]
-F["cert_15epoch_same_v"] = sum(abs(c["witness_v"] - c["v"]) <= 1e-9 * max(c["v"], 1e-12) for c in _o15)
-F["cert_15epoch_larger_v"] = sum(c["witness_v"] > c["v"] * (1 + 1e-9) for c in _o15)
-F["cert_15epoch_detail"] = [dict(oracle=c["oracle"], v=c["v"], seed=c["seed"], witness=c["witness"], witness_v=c["witness_v"],
-                                 witness_seed=c["witness_seed"]) for c in _o15]
-_v_train = min(r["v"] for r in F["fc_pairs"])   # the pair at which both members are training severities
-_c042 = [c["slack"] for c in _pos if c["oracle"].startswith("fc/") and abs(c["v"] - _v_train) < 1e-6 * _v_train]
-F["cert_fc_042_min"], F["cert_fc_042_max"] = min(_c042), max(_c042)
-# which 200-epoch models are the witnesses (the best fixed classifier at a point wins)
-F["cert_joint200_witness_models"] = sorted({c["witness"].split("/")[0] for c in _pos if c["witness"].startswith("joint200")})
-F["cert_fc_042_witness_models"] = sorted({c["witness"].split("/")[0] for c in _pos
-                                          if c["oracle"].startswith("fc/") and abs(c["v"] - _v_train) < 1e-6 * _v_train})
+        u, who, wv, ws = min((e2 + _zK * _se(e2), src2, v2, s2) for src2, v2, e2, s2 in _wit if v2 >= v - 1e-12)
+        cert_all.append(dict(oracle=src, v=v, seed=s_, slack=e - _z1 * _se(e) - u, witness=who, witness_v=wv, witness_seed=ws))
+    _pos = [c for c in cert_all if c["slack"] > 0]
+    F[p + "cert_all_n"], F[p + "cert_all_pos"], F[p + "cert_all_K"] = len(cert_all), len(_pos), len(_wit)
+    F[p + "cert_all_z"] = float(_zK)
+    F[p + "cert_all_expected"] = 0.05 * len(cert_all)
+    # the oracle runs: some (family, severity, seed) points were trained twice, in the fog
+    # ablation and in the matched-pair run, so there are fewer distinct points
+    _pt = lambda c: (c["oracle"].split("/")[-1], round(c["v"], 6), c["seed"])
+    F[p + "cert_all_points"] = len({_pt(c) for c in cert_all})
+    F[p + "cert_all_points_pos"] = len({_pt(c) for c in cert_all if c["slack"] > 0})
+    F[p + "cert_all_max"] = max(c["slack"] for c in _pos)
+    F[p + "cert_all_by_joint200"] = sum(c["witness"].startswith("joint200") for c in _pos)
+    F[p + "cert_all_by_witness"] = {w: sum(c["witness"] == w for c in _pos) for w in sorted({c["witness"] for c in _pos})}
+    F[p + "cert_all_by_15epoch"] = sum(not c["witness"].startswith("joint200") for c in _pos)   # every other witness is a 15-epoch model
+    _o15 = [c for c in _pos if not c["witness"].startswith("joint200")]
+    F[p + "cert_15epoch_same_v"] = sum(abs(c["witness_v"] - c["v"]) <= 1e-9 * max(c["v"], 1e-12) for c in _o15)
+    F[p + "cert_15epoch_larger_v"] = sum(c["witness_v"] > c["v"] * (1 + 1e-9) for c in _o15)
+    F[p + "cert_15epoch_detail"] = [dict(oracle=c["oracle"], v=c["v"], seed=c["seed"], witness=c["witness"], witness_v=c["witness_v"],
+                                         witness_seed=c["witness_seed"]) for c in _o15]
+    _v_train = min(r["v"] for r in F["fc_pairs"])   # the pair at which both members are training severities
+    _c042 = [c["slack"] for c in _pos if c["oracle"].startswith("fc/") and abs(c["v"] - _v_train) < 1e-6 * _v_train]
+    F[p + "cert_fc_042_min"], F[p + "cert_fc_042_max"] = min(_c042), max(_c042)
+    # which 200-epoch models are the witnesses (the best fixed classifier at a point wins)
+    F[p + "cert_joint200_witness_models"] = sorted({c["witness"].split("/")[0] for c in _pos if c["witness"].startswith("joint200")})
+    F[p + "cert_fc_042_witness_models"] = sorted({c["witness"].split("/")[0] for c in _pos
+                                                  if c["oracle"].startswith("fc/") and abs(c["v"] - _v_train) < 1e-6 * _v_train})
+    F[p + "cert_all_list"] = cert_all
+
+
+_cert_all(R, "")
+_cert_all(R_SGD, "sgd_")
 
 # --- contrast and raw noise variance: the joint and separate models' training grids
 # (read from the result rows) and the matched points. Regime parameters come from the
@@ -1127,26 +1178,71 @@ F["imnet_informative_total"] = sum(p["informative"] for m_ in IMF for p in IMF[m
 F["imnet_positive_total"] = sum(p["informative"] and p["positive"] for m_ in IMF for p in IMF[m_]["pairs"])
 F["imnet_clean_above_published"] = {m_: IMF[m_]["clean"] - (1 - _IM_PUBLISHED_ACC[m_] / 100) for m_ in IMF}
 
-# single-model blur pair (frozen model trained on both blurs)
-_BJ = []
-for _f in sorted(_glob.glob(os.path.join(BASE, "oct21/blur-joint-s*/output/*.jsonl"))):
-    _BJ += [json.loads(l) for l in open(_f) if l.strip()]
-_RB = {(r["family"], r["t"], r["seed"]): r for r in _BJ}
-_bjs = sorted({s_ for _, _, s_ in _RB})
-_rem = lambda f_, s_: _RB[(f_, 2.0, s_)]["err_frozen"] - _RB[(f_, 2.0, s_)]["err_bnadapt"]
+# single-model blur pairs: one frozen model trained on clean images and both blurs (rule of
+# oct21/PLAN.md, repeated for the 27 October runs)
 _det, _heat = "gauss_blur", "blurfft_s15_a01"
-_ratios = [_rem(_det, s_) / _rem(_heat, s_) for s_ in _bjs]
-_rmean = mean([_rem(_det, s_) for s_ in _bjs]) / mean([_rem(_heat, s_) for s_ in _bjs])
-_fz = lambda f_: mean([_RB[(f_, 2.0, s_)]["err_frozen"] for s_ in _bjs])
-_orc = lambda f_: mean([_RB[(f_, 2.0, s_)]["err_oracle"] for s_ in _bjs])
-_gapb = lambda f_: _fz(f_) - _orc(f_)
-_recb = lambda f_: 1 - (mean([_RB[(f_, 2.0, s_)]["err_bnadapt"] for s_ in _bjs]) - _orc(f_)) / _gapb(f_)
-F["blur_joint"] = dict(seeds=_bjs, ratio_per_seed=_ratios, ratio_of_means=_rmean,
-                       outcome=("replicates" if len(_bjs) == 3 and all(x > 1 for x in _ratios) and _rmean >= 2 else
-                                "weakens" if len(_bjs) == 3 and all(x > 1 for x in _ratios) else "does not replicate"),
-                       frozen_det=_fz(_det), frozen_heat=_fz(_heat), oracle_det=_orc(_det), oracle_heat=_orc(_heat),
-                       gap_ratio=_gapb(_det) / _gapb(_heat), recovered_det=_recb(_det), recovered_heat=_recb(_heat),
-                       recovered_ratio=_recb(_det) / _recb(_heat))
+
+
+def _rows_of(pattern):
+    out = []
+    for _f in sorted(_glob.glob(os.path.join(BASE, pattern))):
+        out += [json.loads(l) for l in open(_f) if l.strip()]
+    return out
+
+
+def _blur_single(frozen_rows, oracle_rows):
+    RB = {(r["family"], r["t"], r["seed"]): r for r in frozen_rows if r["family"] != "clean"}
+    O = {(r["family"], r["seed"]): r["err_oracle"] for r in oracle_rows if r.get("err_oracle") is not None and r["t"] == 2.0}
+    ss = sorted({s_ for _, _, s_ in RB})
+    rem = {f_: [RB[(f_, 2.0, s_)]["err_frozen"] - RB[(f_, 2.0, s_)]["err_bnadapt"] for s_ in ss] for f_ in (_det, _heat)}
+    ratios = [d_ / h_ for d_, h_ in zip(rem[_det], rem[_heat])]
+    rmean = mean(rem[_det]) / mean(rem[_heat])
+    fz = {f_: mean([RB[(f_, 2.0, s_)]["err_frozen"] for s_ in ss]) for f_ in (_det, _heat)}
+    orc = {f_: mean([O[(f_, s_)] for s_ in ss]) for f_ in (_det, _heat)}
+    gap = {f_: fz[f_] - orc[f_] for f_ in (_det, _heat)}
+    rec = {f_: 1 - (mean([RB[(f_, 2.0, s_)]["err_bnadapt"] for s_ in ss]) - orc[f_]) / gap[f_] for f_ in (_det, _heat)}
+    return dict(seeds=ss, removed_det=rem[_det], removed_heat=rem[_heat], ratio_per_seed=ratios, ratio_of_means=rmean,
+                outcome=("replicates" if len(ss) == 3 and all(x > 1 for x in ratios) and rmean >= 2 else
+                         "weakens" if len(ss) == 3 and all(x > 1 for x in ratios) else "does not replicate"),
+                frozen_det=fz[_det], frozen_heat=fz[_heat], oracle_det=orc[_det], oracle_heat=orc[_heat],
+                oracle_det_per_seed=[O[(_det, s_)] for s_ in ss], oracle_heat_per_seed=[O[(_heat, s_)] for s_ in ss],
+                bn_removes_det=mean(rem[_det]), bn_removes_heat=mean(rem[_heat]),
+                gap_det=gap[_det], gap_heat=gap[_heat], gap_ratio=gap[_det] / gap[_heat],
+                recovered_det=rec[_det], recovered_heat=rec[_heat], recovered_ratio=rec[_det] / rec[_heat],
+                # the frozen model's error on clean images (deterministic blur at t = 0 is the identity)
+                clean=mean([RB[(_det, 0.0, s_)]["err_frozen"] for s_ in ss]),
+                epochs=sorted({r["epochs"] for r in frozen_rows}),
+                per_sample_aug=sorted({bool(r.get("per_sample_aug", False)) for r in frozen_rows}))
+
+
+_BJ = _rows_of("oct21/blur-joint-s*/output/*.jsonl")
+F["blur_joint"] = _blur_single(_BJ, _BJ)
+# 27 October (oct27/PLAN.md, rules/2026-10-27_blur_full_budget.md): the same design with per-sample
+# crop and flip, at 15 epochs and at the 200-epoch budget with its own 200-epoch t = 2 oracles;
+# re-applied from the result files, the verifier compares the result with oct27/summarize.py
+_PS = _rows_of("oct27/blur-ps15-s*/output/*.jsonl")
+F["blur_joint_ps15"] = _blur_single(_PS, _PS)
+_O200 = _rows_of("oct27/blur-oracle-det-s*/output/*.jsonl") + _rows_of("oct27/blur-oracle-heat-s*/output/*.jsonl")
+F["blur_joint_full"] = _blur_single(_rows_of("oct27/blur-full-s*/output/*.jsonl"), _O200)
+F["blur_oracle_full_epochs"] = sorted({r["epochs"] for r in _O200})
+# the 200-epoch deterministic-blur oracle is a fixed classifier of the stored t = 2 data, so by
+# Proposition 2 its error bounds that data's Bayes risk and certifies slack in the same seed's
+# 15-epoch control oracle without assuming a flat Bayes risk (binomial margins, Bonferroni over the
+# six errors, as for control_slack_t2_joint)
+_w200 = {r["seed"]: r["err_oracle"] for r in _O200 if r["family"] == _det}
+for _p, _RR in (("", R), ("sgd_", R_SGD)):
+    _e15 = [_RR[("gauss_blur", 2.0)][s_]["err_oracle"] for s_ in (1, 2, 3)]
+    F[_p + "control_witness200"] = dict(
+        raw=[e - _w200[s_] for s_, e in zip((1, 2, 3), _e15)],
+        cert=[e - _z6 * _se(e) - _w200[s_] - _z6 * _se(_w200[s_]) for s_, e in zip((1, 2, 3), _e15)])
+F["heat_oracle_200_minus_15"] = F["blur_joint_full"]["oracle_heat"] - F["blur_heat_t2_oracle"]
+# the same bound under heat-equation blur, 200-epoch against the main run's 15-epoch oracle (no slack certified)
+_h200 = {r["seed"]: r["err_oracle"] for r in _O200 if r["family"] == _heat}
+F["heat_witness200_cert"] = [e - _z6 * _se(e) - _h200[s_] - _z6 * _se(_h200[s_])
+                             for s_, e in zip((1, 2, 3), [R[("blur_heat", 2.0)][s_]["err_oracle"] for s_ in (1, 2, 3)])]
+# TENT's recovered fraction in the control at t = 2 with the witness's smallest per-seed bound added to the gap
+F["control_rec_t2_corrected_witness"] = 100 * F["gauss_blur_t2_tent_removes"] / (
+    m("gauss_blur", 2.0, "delta_frozen") + min(F["control_witness200"]["cert"]))
 
 
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "facts.json")

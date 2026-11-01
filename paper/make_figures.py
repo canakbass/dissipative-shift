@@ -76,25 +76,19 @@ fig.savefig(f"{BASE}/paper/figures/fig_killtest_fog.pdf")
 print("fig_killtest_fog.pdf written")
 
 # ---------- Figure 2: CIFAR-10-C main result (corrected corruptions) ----------
-# Oracle, frozen, bnadapt, tent and eata all come from the bnadapt runs,
-# which compute all five from a single frozen model. The figure previously took
-# oracle/frozen/tent/eata from the v2fix run and bnadapt from a different one; that
-# mixture inflated the BN-TENT gap to as much as 0.0166, against at most 0.0049
-# within a single run, and contradicted the caption's "within half a point".
-# make_tables.py already had this fix; the figure had been left behind.
-bn_dirs = {1: "kaggle_cifar10_c_bnadapt/output_seed1",
-           2: "kaggle_cifar10_c_bnadapt/output_seed2",
-           3: "kaggle_cifar10_c_bnadapt_b/output_seed3"}
-bh_dirs = {1: "kaggle_cifar10_c_bnadapt_blurheat/output_seed1",
-           2: "kaggle_cifar10_c_bnadapt_blurheat/output_seed2",
-           3: "kaggle_blurheat_bnadapt_s3/output_seed3"}
+# Oracle, frozen, bnadapt, tent and eata all come from the main run (TENT and EATA with
+# Adam at 1e-3, one step per batch: oct3/adam-main for the blurs and fog, kaggle_tent_fixed
+# for noise), which computes all five from a single frozen model. The figure once took
+# oracle/frozen/tent/eata from the v2fix run and bnadapt from a different one; that mixture
+# inflated the BN-TENT gap to as much as 0.0166, against at most 0.0049 within a single run.
+import glob
 bn_rows = []
-for seed, d in bn_dirs.items():
-    bn_rows += [json.loads(l) for l in open(f"{BASE}/{d}/cifar10_c_results_bnadapt_seed{seed}.jsonl")]
-for seed, d in bh_dirs.items():
-    p = f"{BASE}/{d}/cifar10_c_results_bnadapt_blurheat_seed{seed}.jsonl"
-    if os.path.exists(p):
-        bn_rows += [json.loads(l) for l in open(p)]
+for p in sorted(glob.glob(f"{BASE}/oct3/adam-main-s[0-9]/output/cifar10_c_results_adam_main_seed*.jsonl")) + \
+        [f"{BASE}/kaggle_tent_fixed_s{s}/output/cifar10_c_results_tentfixed_seed{s}.jsonl" for s in (1, 2, 3)]:
+    for l in open(p):
+        r = json.loads(l)
+        r["family"] = {"blurfft_s15_a01": "blur_heat"}.get(r["family"], r["family"])
+        bn_rows.append(r)
 rows = bn_rows  # oracle/frozen/tent/eata are read from these same rows
 
 # DANN has its own run, and that run does not retrain an oracle, so the DANN curve
