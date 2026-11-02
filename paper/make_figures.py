@@ -323,9 +323,61 @@ fig.subplots_adjust(left=0.09, right=0.995, top=0.92, bottom=0.36)
 fig.savefig(f"{BASE}/paper/figures/fig_pairs.pdf")
 print("fig_pairs.pdf written")
 
+# ---------- ImageNet: the two members of a matched pair rank the models differently (fig:rank) ----------
+# Same models, colours and markers as panel (c) of fig:pairs; batch-normalized models solid, layer-normalized dashed
+_RK = F_["imnet_rank"]
+fig, (ax, bx) = plt.subplots(1, 2, figsize=(6.5, 2.35), gridspec_kw=dict(width_ratios=[1.0, 1.15]))
+_vs = [float(v) for v in _RK]
+for v, r in zip(_vs, _RK.values()):
+    full = r["n"] == 6
+    lo, hi = min(r["tau_seeds"]), max(r["tau_seeds"])
+    ax.errorbar([v], [r["tau"]], yerr=[[r["tau"] - lo], [hi - r["tau"]]], fmt="o", color="black", ms=4,
+                mfc="black" if full else "white", capsize=2, lw=0.8)
+ax.plot([v for v, r in zip(_vs, _RK.values()) if r["n"] == 6], [r["tau"] for r in _RK.values() if r["n"] == 6],
+        color="black", lw=0.8)
+ax.axhline(0, color="gray", lw=0.5, ls=":")
+_v3 = [v for v, r in zip(_vs, _RK.values()) if r["n"] < 6]
+for v in _v3:
+    ax.annotate(f"{_RK[f'{v}']['n']} models", (v, _RK[f"{v}"]["tau"]), textcoords="offset points", xytext=(-8, -13),
+                fontsize=6.5, ha="center")
+ax.set_xscale("log")
+ax.set_xticks(_vs)
+ax.set_xticklabels([f"{v:g}" for v in _vs], fontsize=6.5, rotation=35)
+ax.minorticks_off()
+ax.set_ylim(-0.6, 1.1)
+ax.set_xlabel(r"equivalent variance $v$")
+ax.set_ylabel(r"Kendall $\tau$ (drift vs. diffusion)")
+ax.set_title("(a) agreement of the two rankings", fontsize=7.5)
+_r42 = _RK["0.042"]
+_lab = {m: (lab, c, mk, ls) for m, lab, c, mk, ls in _IMS}
+for m in _r42["models"]:
+    lab, c, mk, ls = _lab[m]
+    y0, y1 = _r42["err_diffuse"][m], _r42["err_drift"][m]
+    bx.plot([0, 1], [y0, y1], color=c, ls=ls, marker=mk, ms=3.5, lw=1.1)
+# labels at the line ends, nudged apart where two errors coincide
+def _place(ys, gap=0.036):
+    order = sorted(range(len(ys)), key=lambda i: ys[i]); out = list(ys)
+    for a_, b_ in zip(order, order[1:]):
+        if out[b_] - out[a_] < gap:
+            out[b_] = out[a_] + gap
+    return out
+_ms = _r42["models"]
+for side, key, ha, dx in ((0, "err_diffuse", "right", -0.07), (1, "err_drift", "left", 0.07)):
+    ys = _place([_r42[key][m] for m in _ms])
+    for m, y in zip(_ms, ys):
+        bx.text(side + dx, y, _lab[m][0], color=_lab[m][1], fontsize=5.6, ha=ha, va="center")
+bx.set_xlim(-0.9, 1.9)
+bx.set_xticks([0, 1])
+bx.set_xticklabels(["diffusion member", "drift member"])
+bx.set_ylabel("top-1 error")
+bx.set_title(r"(b) $v = 0.042$: equal Bayes risk", fontsize=7.5)
+fig.tight_layout(w_pad=1.2)
+fig.savefig(f"{BASE}/paper/figures/fig_rank.pdf")
+print("fig_rank.pdf written")
+
 # the facts the figures were drawn from: paper/verify_claims.py compares this hash with facts.json
 import hashlib
 json.dump({"facts_sha256": hashlib.sha256(open(f"{BASE}/paper/facts.json", "rb").read()).hexdigest(),
-           "figures": ["fig_examples.pdf", "fig_pairs.pdf"]},
+           "figures": ["fig_examples.pdf", "fig_pairs.pdf", "fig_rank.pdf"]},
           open(f"{BASE}/paper/figures/fig_sources.json", "w"), indent=1)
 print("fig_sources.json written")

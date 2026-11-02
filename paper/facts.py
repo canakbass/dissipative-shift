@@ -1192,6 +1192,31 @@ _IM_PUBLISHED_ACC = {"resnet50_v1": 76.130, "resnet50_v2": 80.858, "efficientnet
 F["imnet_informative_total"] = sum(p["informative"] for m_ in IMF for p in IMF[m_]["pairs"])
 F["imnet_positive_total"] = sum(p["informative"] and p["positive"] for m_ in IMF for p in IMF[m_]["pairs"])
 F["imnet_clean_above_published"] = {m_: IMF[m_]["clean"] - (1 - _IM_PUBLISHED_ACC[m_] / 100) for m_ in IMF}
+# the ranking of the six models on the two members of a matched pair (equal Bayes risk): Kendall's tau
+# over the informative models of each v (as in Table 16), from seed means and from each noise seed
+from scipy.stats import kendalltau as _ktau
+import itertools as _it
+_imraw = {}
+for m_ in IM_BN + IM_LN:
+    for r in load(f"oct21/imnet-fog-{_IM_DIR[m_]}/output/imnet_fog_{m_}.jsonl"):
+        if r["family"] != "clean":
+            _imraw[(m_, r["family"], r["v"], r["seed"])] = r["err"]
+_rank = {}
+for v in IM_V:
+    ms_ = [m_ for m_ in IM_BN + IM_LN if [p for p in IMF[m_]["pairs"] if p["v"] == v][0]["informative"]]
+    d_ = [[p for p in IMF[m_]["pairs"] if p["v"] == v][0]["err_drift"] for m_ in ms_]
+    D_ = [[p for p in IMF[m_]["pairs"] if p["v"] == v][0]["err_diffuse"] for m_ in ms_]
+    seeds_ = sorted({s_ for (_, _, w, s_) in _imraw if w == v})
+    _rank[f"{v}"] = dict(models=ms_, n=len(ms_), tau=float(_ktau(d_, D_).statistic),
+                         discordant=sum((d_[i] - d_[j]) * (D_[i] - D_[j]) < 0 for i, j in _it.combinations(range(len(ms_)), 2)),
+                         pairs=len(ms_) * (len(ms_) - 1) // 2,
+                         tau_seeds=[float(_ktau([_imraw[(m_, "drift", v, s_)] for m_ in ms_],
+                                                [_imraw[(m_, "diffuse", v, s_)] for m_ in ms_]).statistic) for s_ in seeds_],
+                         err_drift=dict(zip(ms_, d_)), err_diffuse=dict(zip(ms_, D_)))
+F["imnet_rank"] = _rank
+# ranks (1 = lowest error) at v = 0.042 on each member
+_r042 = _rank["0.042"]
+F["imnet_rank_042"] = {k: {m_: 1 + sorted(_r042[k].values()).index(e) for m_, e in _r042[k].items()} for k in ("err_drift", "err_diffuse")}
 
 # single-model blur pairs: one frozen model trained on clean images and both blurs (rule of
 # oct21/PLAN.md, repeated for the 27 October runs)
