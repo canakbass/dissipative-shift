@@ -32,6 +32,14 @@ left out.
   ranges are matched in v), same rule. One difference: the floor in (ii) is still the
   *clean model's* D_inv(s) for the same pair. The L^-1 difference of two different models
   is not sampling noise but a model difference; it is reported descriptively.
+  *[translation note]* The CIFAR-100 and Tiny-ImageNet runs fall under these rules through two
+  passages of the plan left out above as logistics. The CIFAR-100 queue: "c100-fog-common-s1..s3
+  (matched-v fog pairs, clean model, the same decision rule; chance error 0.99) and c100-blur-s1..s3
+  (the full grid of deterministic and heat-equation blur: the blur pair) ... started after the
+  fog-common (CIFAR-10) result has been read and the code seen to be free of errors; the design does
+  not depend on the result (a replication if positive, a repeat of the negative result if
+  negative)." The run table: "tin-fog-common-s1 ... matched-v fog pairs on Tiny-ImageNet (3 pairs;
+  clean, drift-matched and diffusion models)."
 - **OUTCOME (3 October 06:00, applied with `oct3/summarize.py`, rule unchanged):**
   - The code check passed: the clean model's L^-1 differences are < 0.005 in every pair
     and seed.

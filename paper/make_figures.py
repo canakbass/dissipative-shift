@@ -354,21 +354,26 @@ for m in _r42["models"]:
     lab, c, mk, ls = _lab[m]
     y0, y1 = _r42["err_diffuse"][m], _r42["err_drift"][m]
     bx.plot([0, 1], [y0, y1], color=c, ls=ls, marker=mk, ms=3.5, lw=1.1)
-# labels at the line ends, nudged apart where two errors coincide
-def _place(ys, gap=0.036):
+# labels at the line ends, spread apart vertically and joined to their points by thin leader lines
+def _place(ys, gap=0.042):
     order = sorted(range(len(ys)), key=lambda i: ys[i]); out = list(ys)
     for a_, b_ in zip(order, order[1:]):
         if out[b_] - out[a_] < gap:
             out[b_] = out[a_] + gap
     return out
 _ms = _r42["models"]
-for side, key, ha, dx in ((0, "err_diffuse", "right", -0.07), (1, "err_drift", "left", 0.07)):
-    ys = _place([_r42[key][m] for m in _ms])
-    for m, y in zip(_ms, ys):
+_ytop = 0.0
+for side, key, ha, dx in ((0, "err_diffuse", "right", -0.16), (1, "err_drift", "left", 0.16)):
+    ys0 = [_r42[key][m] for m in _ms]
+    ys = _place(ys0)
+    _ytop = max(_ytop, max(ys))
+    for m, y0, y in zip(_ms, ys0, ys):
+        bx.plot([side, side + dx * 0.8], [y0, y], color=_lab[m][1], lw=0.4)
         bx.text(side + dx, y, _lab[m][0], color=_lab[m][1], fontsize=5.6, ha=ha, va="center")
-bx.set_xlim(-0.9, 1.9)
+bx.set_ylim(0.33, _ytop + 0.04)
+bx.set_xlim(-1.05, 2.05)
 bx.set_xticks([0, 1])
-bx.set_xticklabels(["diffusion member", "drift member"])
+bx.set_xticklabels(["diffusion\nmember", "drift\nmember"])
 bx.set_ylabel("top-1 error")
 bx.set_title(r"(b) $v = 0.042$: equal Bayes risk", fontsize=7.5)
 fig.tight_layout(w_pad=1.2)

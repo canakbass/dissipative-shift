@@ -1,6 +1,6 @@
 # Corrections log
 
-This log was Appendix B ("Corrections log") of the paper until 1 November 2026; it moved here unchanged in
+This log was an appendix ("Corrections log") of the drafts up to 1 November 2026; it moved here unchanged in
 content. Section and appendix names refer to the paper.
 
 Each item below changed a reported result, claim or interpretation after an audit
@@ -27,7 +27,7 @@ described as validated before the checks contained one.
    indistinguishable from BN-adapt, first reported as a finding; the update had been
    too small.
 6. **The drift regime.** Its rising oracle was first read as slack, on the
-   premise, false by Proposition 1, that the regime is nearly
+   premise, false by the equivalence proposition (equivalent noise; Section "Reversible and dissipative parts"), that the regime is nearly
    reversible.
 7. **Saturated normalization.** A Tiny-ImageNet run computed its
    normalization statistics in float32 over a transposed array. Its
@@ -64,7 +64,7 @@ described as validated before the checks contained one.
     frozen results also use shuffled batches. The archived first-run scripts are the scripts
     as run, without the shuffle.
 13. **The fog reversal.** Frozen-model error ranking two fog corruptions
-    against Corollary 1 came from extrapolation distance
+    against the Loewner-ordering corollary (Section "Reversible and dissipative parts") came from extrapolation distance
     (appendix "Fog ablation with separate regimes").
 14. **Main run.** Drafts kept the SGD run as the main run against the run plan;
     following the plan moved the blur ratio from 7.7 to 7.2, the Delta_frozen
@@ -79,6 +79,6 @@ was added); a reading of oracle monotonicity as telling dissipative from reversi
 corruptions; descriptions of the deterministic blur as
 not invertible at our severities and of heat-equation noise as largest at high frequencies;
 the heat-equation noise quoted at omega^2 = 100, outside the 32x32 grid
-(largest omega^2 = 19.8); a claim that Corollary 1 shows the ablation
+(largest omega^2 = 19.8); a claim that the Loewner-ordering corollary shows the ablation
 grids' ends destroy nearly equal information; an attribution to earlier work;
 and a count of DANN's losses.

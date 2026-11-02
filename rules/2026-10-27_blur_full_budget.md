@@ -38,6 +38,8 @@ heat-equation blur), where removed error = frozen error − BN-adapt error.
 - §5.2 gets one or two sentences and the appendix a table.
 - If the budget result is "replicates", the 15-epoch caveat is lifted for the blur pair. Otherwise it is stated and
   the blur claim narrowed.
+  *[translation note]* The original says the caveat "15 epochs and per-batch augmentation" is lifted for the
+  blur pair.
 - The augmentation result goes into the footnote on per-batch augmentation in §4.3.
 
 ## OUTCOME (31 October 2026; `python oct27/summarize.py`, details in `oct27/summary.json`)
