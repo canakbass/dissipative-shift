@@ -286,7 +286,7 @@ _V0 = {f"{q['v']:.3f}": q for q in F("fjf_pairs")}
 _V1 = {f"{q['v']:.3f}": q for q in F("fjr_pairs")}
 _V1a = {f"{q['v']:.3f}": q for q in F("fjr_adapt")}
 _hd = [_V[k]["d_raw_mean"] for _V in (_V0, _V1) for k in _outer2]
-for lab, tpl in (("abstract", "without per-image standardization err\n$@$ to $@$ more at the two pairs farthest beyond their training range"),
+for lab, tpl in (("abstract", "without per-image standardization err $@$ to\n$@$ more at the two most extrapolated pairs"),
                  ("contribution", "standardization (reflect or zero padding) err $@$ to $@$ more on the\nlower-contrast member at the two pairs farthest beyond their training range"),
                  ("conclusion", "standardization err\n$@$ to $@$ more on the lower-contrast member of the most extrapolated\nequal-information fog pairs")):
     check(f"headline range ({lab})", tpl, min(_hd), max(_hd))
@@ -299,8 +299,8 @@ word("headline: the two most extrapolated pairs, every seed", "farthest beyond t
 word("abstract: two padding models behind the headline", "On CIFAR-10, fog-trained\n200-epoch batch-normalized ResNet-18 models without per-image standardization err",
      len(_hd) == 4 and set(_V0) >= set(_outer2) and set(_V1) >= set(_outer2))
 _every_seed = len(_outer2) == 2 and all(_V[k]["positive"] and min(_V[k]["d_raw"]) > 0 for _V in (_V0, _V1) for k in _outer2)
-for _where, _tpl in (("abstract", "(seed means, positive in each seed), and\nless than $0.02$ more with GroupNorm or layer normalization"),
-                     ("contribution", "(the most extrapolated pairs; seed means, positive in each seed). With\nGroupNorm or layer normalization this gap")):
+# (review 29) the abstract's "(seed means, positive in each seed)" was cut for words; the caveat stays in the contributions
+for _where, _tpl in (("contribution", "(the most extrapolated pairs; seed means, positive in each seed). With\nGroupNorm or layer normalization this gap"),):
     word(f"headline caveat in the {_where}: seed means, positive in each seed", _tpl, _every_seed)
 _v1_bn_clean = not any(q["bn_positive"] for q in F("fjr_adapt"))
 # claims withdrawn after the reflect-trained run and the normalization ablation: they must
@@ -380,7 +380,7 @@ word("rules: V1 is the main number", "Frozen: $2$ of $3$ outer pairs pass, so th
 word("V1 is the main number, as the rule fixed", "as our rule required, these are\nthe main numbers, with the zero-padded values beside them",
      "the paper's main number moves to V1's difference" in src("rules/2026-10-05_retraining_and_normalization.md").replace("\n", " ") and _every_seed)
 _ps_max = max(abs(_N[n_][v]["d_raw_mean"]) for n_ in ("fjgn", "fjln") for v in _outer3)
-check("abstract: GN/LN below 0.02", "and\nless than $@$ more with GroupNorm or layer normalization", _ps_max, rnd="up")
+check("abstract: GN/LN below 0.02", "most extrapolated pairs, under $@$ more with GroupNorm or layer\nnormalization", _ps_max, rnd="up")
 check("contribution: GroupNorm/layer norm keep the gap below", "or layer normalization this gap stays below $@$ in seed means", _ps_max, rnd="up")
 word("contribution: the outcome was mixed", "our pre-specified rule calls\nthe result mixed because with layer normalization one outer pair still passes", (_npos["fjgn"], _npos["fjln"]) == (0, 1))
 # the discussion's restatements of the 7.7, 2.1 and 0.07-0.09 results were cut for space (review 17)
@@ -653,9 +653,9 @@ word("discussion: zero padding opened a gap", "with zero padding BN-adapt itself
      all(r["bn_gap"] > 0.05 for r in F("fjf_adapt")))
 check("blur pair decomposition", "avoidable gap $\\Delta_{\\text{frozen}}$ is $@$ times larger under deterministic blur\n($@$ against $@$), and BN-adapt recovers $@\\%$ of that gap under\ndeterministic blur but only $@\\%$ under heat-equation blur, a factor of $@$",
       _gd / _gh, _gd, _gh, 100 * _fd, 100 * _fh, _fd / _fh)
-check("abstract: blur ratio", "statistics removes $@$ times as\nmuch error under a noise-free blur as under a noisy one", F("blur_ratio_bn"))
-check("abstract: blur factor split", "against a classifier\nretrained per severity, a recipe-relative reference, $@$ of that factor is avoidable\nerror", _gd / _gh)
-word("abstract: only part of the factor lies in the avoidable error", "$2.3$ of that factor is avoidable\nerror",
+check("abstract: blur ratio", "statistics removes $@$ times as much error under noise-free as under noisy blur", F("blur_ratio_bn"))
+check("abstract: blur factor split", "a factor of $@$ of it lies in a\nlarger avoidable gap to a classifier retrained per severity", _gd / _gh)
+word("abstract: only part of the factor lies in the avoidable gap", "a factor of $2.3$ of it lies in a\nlarger avoidable gap",
      1 < _gd / _gh < F("blur_ratio_bn"))
 check("contribution: blur factor split", "the $@$ is a\n$@$-fold larger avoidable gap times a $@$-fold larger\nfraction of that gap recovered", F("blur_ratio_bn"), _gd / _gh, _fd / _fh)
 check("conclusion: blur factor split", "and a $@$-fold one in\noracle-measured avoidable error", _gd / _gh)
@@ -766,7 +766,7 @@ word("fog and noise oracles agree to about run-to-run variation", "Fog and noise
 word("conclusion: fog and noise oracles agree to about run-to-run variation", "Fog and noise\noracles agree to about run-to-run variation in our main family, but the oracle is\ncertifiably loose", _fn_agree)
 word("conclusion and abstract: loose for the 15-epoch recipe", "certifiably loose on images for our\n15-epoch recipe", F("cert_all_pos") > 0 and F("cert_all_by_joint200") > 0)
 # round 22: "loose on images" left the abstract for length (Sections 5.4 and 5.5 and the conclusion state it)
-word("abstract: the reference is recipe-relative", "retrained per severity, a recipe-relative\nreference", F("cert_all_pos") > 0)
+word("abstract: the reference is recipe-relative", "Benchmarks should also\nreport gaps to such recipe-relative references", F("cert_all_pos") > 0)
 word("introduction: cross-family alone certifies little beyond chance", "cross-family equivalences alone certify little beyond chance",
      F("cert_dissipative_tail") > 0.05 and F("sgd_cert_dissipative_tail") > 0.05)
 diffuse_dev = max(abs(abl[k]["oracle"] - abl[k]["noise_oracle"]) for k in abl if k.startswith("fog_diffuse") and "noise_oracle" in abl[k])
@@ -1685,7 +1685,7 @@ for _lab, _t in (("abstract", "Six pretrained ImageNet classifiers never\ntraine
          and min(_g42[m_] for m_ in _IMLN) > max(_g42[m_] for m_ in _IMBN) and F("imnet_ln_above_bn_from") == 0.021
          and sum(_ninf[m_] - _npi[m_] for m_ in _IMF) == 1)
 check("contributions: LN larger from", "larger with layer normalization at\nequivalent noise variance $v \\ge @$", F("imnet_ln_above_bn_from"))
-for _lab, _t in (("abstract", "err more on the\nlower-contrast member at $@$ of their $@$ informative pairs"),
+for _lab, _t in (("abstract", "err more on the lower-contrast member at $@$ of $@$\ninformative pairs"),
                  ("conclusion", "layer normalization err more at $@$ of their $@$ informative pairs")):
     check(f"ImageNet in the {_lab}: positive of informative pairs", _t, F("imnet_positive_total"), F("imnet_informative_total"))
 word("contributions: ImageNet models never trained on fog, three of each normalization", "Six classifiers, never trained on fog,\nshow the gap with batch or layer normalization",
@@ -1841,10 +1841,11 @@ check("ranking: Section 5.7's v", "almost unrelatedly at\n$v = @$ (Kendall's", 0
 _rk42 = F("imnet_rank_042")
 word("ranking: ViT-B/16 best on diffusion, fifth on drift", "ViT-B/16 is the best\nof the six on the diffusion member and the fifth on the drift member",
      _rk42["err_diffuse"]["vit_b_16"] == 1 and _rk42["err_drift"]["vit_b_16"] == 5)
-# (review 28) both rankings order avoidable error only, the models sharing one Bayes risk per member
-word("ranking: both rankings order avoidable error only", "Since the six models share one\nBayes risk on each member and the two members share it too, both rankings order\navoidable error only; that they disagree means a robustness ranking on one corruption\nneed not hold on another that carries the same information",
+# (review 28) both rankings order avoidable error only; (review 29) the Bayes risk is a property of each member, not of
+# the models
+word("ranking: both rankings order avoidable error only", "Since each member has a single\nBayes risk, the same for all six models, and the two members share it, both rankings\norder avoidable error only; that they disagree means a robustness ranking on one\ncorruption need not hold on another that carries the same information",
      _tau[0.042] < 0.5 and _RK["0.042"]["discordant"] > 0 and "label{prop:equivalence}" in BODY)
-word("ranking: Section 5.7, both rankings avoidable error", "both rankings order avoidable error only, since the models share\none Bayes risk on each member", _tau[0.042] < 0.5)
+word("ranking: Section 5.7, both rankings avoidable error", "both rankings order avoidable error only, since each member has a\nsingle Bayes risk, the same for all six models", _tau[0.042] < 0.5)
 word("ranking: tau is computed as in Table 16, over informative models", "from three-seed means of the informative models",
      all(r_["models"] == [m_ for m_ in IM_ORDER if [p for p in _IMF[m_]["pairs"] if p["v"] == float(v)][0]["informative"]]
          for v, r_ in _RK.items()), cls="design")
@@ -1863,30 +1864,50 @@ word("ranking: drawn from imnet_rank", "includegraphics[width=\\linewidth]{figur
 # =========================================================================== ImageNet: a common witness without an oracle (review 28)
 _CW = F("imnet_common_witness")
 _cwv = {float(v): r_ for v, r_ in _CW.items()}
-check("common witness: K and the images", "witness margins Bonferroni-corrected over all $@$ witness, model and $v$ combinations,\nfrom the $@$ images",
-      F("imnet_common_witness_K"), 1000 * const(_IMS, r"^PER_CLASS = (\d+)"))
-word("common witness: K is witness x model x v", "Bonferroni-corrected over all $216$ witness, model and $v$ combinations",
-     F("imnet_common_witness_K") == len(_IMV_ALL) * 6 * 6 and "_Kw = len(IM_V) * len(_IMMOD) * len(_IMMOD)" in src("paper/facts.py")
-     and "_c = {m_: _P[m_][\"err_drift\"] - _z1 * _se(_P[m_][\"err_drift\"]) - _ub[_w]" in src("paper/facts.py"), cls="design")
+# (review 29) one Bonferroni correction over all witness and model bounds, so that "every model" holds jointly at 5%
+_fsrc = src("paper/facts.py")
+from statistics import NormalDist as _ND
+_norm_ppf = _ND().inv_cdf
+check("common witness: K, its parts and the images", "one Bonferroni correction runs jointly over all $@$ bounds: the $@$\nwitness bounds of that section (one per witness, model and $v$) and the $@$ bounds on\nthe certified models' own errors (one per model and $v$), so that all hold together at\nlevel $@$; margins use the $@$ images",
+      F("imnet_common_witness_K"), F("imnet_common_witness_K_witness"), F("imnet_common_witness_K_model"), 0.05,
+      1000 * const(_IMS, r"^PER_CLASS = (\d+)"), cls="design")
+word("common witness: K is witness x model x v plus model x v, one correction", "one Bonferroni correction runs jointly over all $252$ bounds",
+     F("imnet_common_witness_K_witness") == len(_IMV_ALL) * 6 * 6 and F("imnet_common_witness_K_model") == len(_IMV_ALL) * 6
+     and F("imnet_common_witness_K") == F("imnet_common_witness_K_witness") + F("imnet_common_witness_K_model")
+     and abs(F("imnet_common_witness_z") - _norm_ppf(1 - 0.05 / F("imnet_common_witness_K"))) < 1e-6
+     and "_Kw = _Kw_w + _Kw_m\n_zKw = _norm.ppf(1 - 0.05 / _Kw)" in _fsrc
+     and "_ub = {w_: _P[w_][\"err_diffuse\"] + _zKw * _se(" in _fsrc
+     and "_c = {m_: _P[m_][\"err_drift\"] - _zKw * _se(_P[m_][\"err_drift\"]) - _ub[_w]" in _fsrc, cls="design")
+design("common witness: Section 5.5's own margin is one-sided at 5%", "where each model's own margin is one-sided at\nlevel $@$",
+       0.05 if "return [max(0.0, e - _z1 * _se(e) - ub) for e in errs]" in _fsrc and "_z1, _z3 = _norm.ppf(0.95)" in _fsrc else -1)
 word("common witness: ViT-B/16 at every v", "ViT-B/16 is\nthe witness at every $v$", all(r_["witness"] == "vit_b_16" for r_ in _CW.values()))
 check("common witness: the bounds", "every informative model's avoidable error on the drift\nmember is at least $@$, $@$, $@$ and $@$ at $v = @$, $@$, $@$\nand $@$",
       *[_cwv[v]["min_informative"] for v in (0.01, 0.021, 0.042, 0.089)], 0.01, 0.021, 0.042, 0.089,
       rnd=["down"] * 4 + [None] * 4)
 word("common witness: every informative model certified there", "every informative model's avoidable error on the drift",
      all(_cwv[v]["n_positive"] == len(_cwv[v]["informative"]) for v in (0.01, 0.021, 0.042, 0.089)))
+# exact equality: 0.005 would round to 0.01 under check()
 _cw_last0 = max(v for v in _cwv if _cwv[v]["min_informative"] <= 0)
 word("common witness: nothing at small v", "at $v \\le 0.005$ it certifies nothing for ViT-B/16 itself", _cw_last0 == 0.005)
 word("common witness: positive above it", "it certifies nothing for ViT-B/16 itself",
      all(_cwv[v]["min_informative"] > 0 for v in _cwv if v > max(w for w in _cwv if _cwv[w]["min_informative"] <= 0)))
 word("common witness: nothing for ViT-B/16 at small v", "it certifies nothing for ViT-B/16 itself",
      all(_cwv[v]["cert"]["vit_b_16"] <= 0 and _cwv[v]["min_model"] == "vit_b_16" for v in (0.0025, 0.005)))
-for _lab, _t in (("caption", "with binomial margins, every model's is at least $@$ at this $v$"),
-                 ("abstract", "where each has at least $@$ certified avoidable error")):
+for _lab, _t in (("caption", "with binomial margins corrected jointly over all bounds, every model's is at least $@$ at this $v$"),
+                 ("abstract", "where every model's avoidable error on the lower-contrast member is\ncertified, without an oracle, to be at least $@$")):
     check(f"common witness in the {_lab}", _t, _cwv[0.042]["min_informative"], rnd="down")
-check("common witness in the introduction", "drift member is at least $@$ at $v = @$", _cwv[0.042]["min_informative"], 0.042, rnd=["down", None])
-check("abstract: tau at the severity", "on the two members at one severity (Kendall's\n$\\tau = @$)", _tau[0.042])
-word("abstract: the severity is the one where the bound and tau are given", "rank almost unrelatedly on the two members at one severity",
-     _cwv[0.042]["min_informative"] > 0 and _tau[0.042] == min(r_["tau"] for r_ in _RK.values() if r_["n"] == 6))
+check("common witness in the introduction", "drift member is at least $@$ at $v = @$, jointly\nfor all six", _cwv[0.042]["min_informative"], 0.042, rnd=["down", None])
+word("common witness in the introduction: all six informative and certified", "jointly\nfor all six",
+     len(_cwv[0.042]["informative"]) == 6 == _cwv[0.042]["n_positive"])
+# (review 29) the abstract gives the range of tau, not one severity: 1.00 at the mildest, -0.07 at the most severe v with
+# all six informative
+check("abstract: tau from mild to the highest severity with six", "(Kendall's $\\tau$ from\n$@$ to $@$), where every model's",
+      _tau[min(_tau)], _tau[0.042])
+_v6 = [float(v) for v, r_ in _RK.items() if r_["n"] == 6]
+word("abstract: alike at mild severity, almost unrelated at the highest severity with all six informative",
+     "The two members rank them\nalike at mild severity and almost\nunrelatedly at the highest severity with all six informative",
+     max(_v6) == 0.042 and abs(_tau[min(_tau)] - 1.0) < 1e-9 and _tau[0.042] == min(_tau[v] for v in _v6)
+     and _cwv[0.042]["min_informative"] > 0)
 # Proposition 1's conditions for the ImageNet inputs, from the script that ran them
 _ims = src(_IMS)
 design("ImageNet: centre crop", "Fog is applied to the $@\\times@$ centre\ncrop", 224 if "T.CenterCrop(224)" in _ims else -1, 224 if "T.CenterCrop(224)" in _ims else -1)
@@ -1895,6 +1916,22 @@ word("ImageNet: Proposition 1 holds for the inputs as evaluated", "in $[0,1]$, b
      ".float() / 255.0" in _ims and "x = A + (x - A) * beta + std * noise          # no clipping" in _ims
      and "x = (x01 - MEAN.to(x01.device)) / STD.to(x01.device)" in _ims and "clamp" not in _ims, cls="design")
 SPANS.extend((m_.start(), m_.end(), "design") for m_ in re.finditer(re.escape(r"crop in $[0,1]$"), BODY))
+# (review 29) Proposition 1 holds up to float32 rounding: the float32 step at the largest input over the noise
+# standard deviation, largest over both members and every v (regime parameters from the script that ran them)
+check_sci("ImageNet: float32 step over the noise standard deviation", "up to \\texttt{float32} rounding, whose step is at most $@$ times\nthe noise standard deviation",
+          F("imnet_f32_step_over_sd"), rnd="up")
+word("ImageNet: the float32 ratio uses the script's regimes", "up to \\texttt{float32} rounding",
+     '"kaggle_imnet_fog/imnet_fog.py"' in _fsrc and "np.spacing(np.float32(1 + 6 * _sd))" in _fsrc
+     and len(re.findall(r'"(?:drift|diffuse)": dict\(a=[\d.]+, sigma=[\d.]+\)', src(_IMS))) == 2
+     and _IMS == "kaggle_imnet_fog/imnet_fog.py", cls="design")
+# (review 29) the introduction answers "undo the map and the gap closes": it does, and frozen error does not show it
+check("introduction: the inverse map closes the gap", "undoing the known contrast map brings each model's\ndrift-member error within $@$ of its diffusion-member error at every informative\npair",
+      F("imnet_inv_restore_max"), rnd="up")
+word("introduction: standardization closes it on CIFAR-10 (not tried on ImageNet)", "and on CIFAR-10 a model\ntrained on images standardized one by one has no gap",
+     _npos["fjstd"] == 0 and all(abs(q["d_raw_mean"]) < 0.01 for q in _N["fjstd"].values())
+     and "standardiz" not in src(_IMS).lower())
+word("introduction: frozen error does not show it", "The point is that frozen error,\nand the rankings built on it, do not show this",
+     F("imnet_positive_total") >= 2 and _tau[0.042] < 0.5)
 # CHANGELOG.md names theorems, propositions and appendices, never their numbers (they change)
 _bad_ref = re.search(r"\b(?:Corollary|Proposition|Theorem|Lemma|Appendix|Table|Figure)\s+[A-Z0-9]\b", src("CHANGELOG.md"))
 if _bad_ref:
@@ -1998,7 +2035,7 @@ word("Appendix A: two failed, one held, one reclassified", "We first recorded th
 _prereg_outcomes = [m_.group(1).split()[0].rstrip(":.") for m_ in re.finditer(r"\n(?:Wiener|Fog ablation|DANN|TENT)[^&]*&[^&]*&\s*([^&]*?)\s*&", "\n" + _table_rows("tab:prereg"))]
 word("Appendix A: ImageNet result moved to the abstract's first evidence", "the rule placed the result in one clause of the abstract; after\nseeing it we made it the abstract's first piece of evidence. The test, its rule and its\noutcome are unchanged",
      "The abstract gets only one clause" in src("rules/2026-10-21_imagenet_and_single_blur.md").replace("\n  ", " ")
-     and 0 <= BODY.find("Six pretrained ImageNet classifiers never") < BODY.find("On CIFAR-10, fog-trained"))
+     and 0 <= re.search(r"Six\s+pretrained\s+ImageNet\s+classifiers\s+never", BODY).start() < BODY.find("On CIFAR-10, fog-trained"))
 word("introduction: predictions and rules written before their runs", "Our main predictions and decision rules were written before their runs",
      all(src(f) for f in ("PREREG_v3.md", "PREREG_v4_fog_ablation.md", "PREREG_v5_dann_lambda.md", "PREREG_v6_tent_hyperparams.md"))
      # the six rule documents the paper reports, by name, and no other rule document in rules/ (review 25)
@@ -2018,7 +2055,7 @@ word("Wiener: first recorded as failed, now inconclusive", "We first recorded th
 # "abstract: the CIFAR-10 blur comparison is exploratory" is now part of "abstract: confirmed by pre-specified single-model
 # reruns" (review 25: two reruns; the check moved next to the other 27 October checks)
 word("contribution: the CIFAR-10 blur comparison is exploratory", "In\nan exploratory comparison of two blurs that leave their 15-epoch frozen ResNet-18", _unruled)
-word("abstract: the CIFAR-10 blur comparison is exploratory", "In an exploratory blur comparison, re-estimating", _unruled)
+word("abstract: the CIFAR-10 blur comparison is exploratory", "In an exploratory comparison, re-estimating", _unruled)
 word("conclusion: the excess is visible, its avoidability is not", "only\nProposition~\\ref{prop:equivalence} shows that this excess is avoidable",
      all(abs(r["t_drift"] - r["t_diffuse"]) > 0 and r["v"] > 0 for r in F("fjf_pairs")))
 word("the Wiener witness is for the periodic implementation", "The witness below does the same for the periodic implementation of the\ncontrol",

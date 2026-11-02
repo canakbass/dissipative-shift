@@ -1215,26 +1215,42 @@ for v in IM_V:
                          err_drift=dict(zip(ms_, d_)), err_diffuse=dict(zip(ms_, D_)))
 F["imnet_rank"] = _rank
 # a common witness without an oracle (Proposition 2): the two members share one Bayes risk, so any model's error on the
-# diffusion member bounds it, and every model's drift error minus that bound is certified avoidable error. Margins as
-# in Section 5.5: the certified model's own one-sided 5% margin, and the witness margin Bonferroni-corrected over all
-# witness x model x v bounds (the smallest witness is a choice the correction covers). Errors are means over three
-# noise draws on the same 10,000 images, so the margin uses the 10,000 images.
+# diffusion member bounds it, and every model's drift error minus that bound is certified avoidable error. One
+# Bonferroni correction over all bounds, so that "every model" holds jointly at 5% (review 29): the witness bounds
+# counted as in Section 5.5, one per witness x model x v (the smallest witness is a choice the correction covers),
+# and the certified models' own bounds, one per model x v. Errors are means over three noise draws on the same
+# 10,000 images, so the margin uses the 10,000 images.
 _IMMOD = IM_BN + IM_LN
-_Kw = len(IM_V) * len(_IMMOD) * len(_IMMOD)
+_Kw_w = len(IM_V) * len(_IMMOD) * len(_IMMOD)
+_Kw_m = len(IM_V) * len(_IMMOD)
+_Kw = _Kw_w + _Kw_m
 _zKw = _norm.ppf(1 - 0.05 / _Kw)
 _cw = {}
 for v in IM_V:
     _P = {m_: [p for p in IMF[m_]["pairs"] if p["v"] == v][0] for m_ in _IMMOD}
     _ub = {w_: _P[w_]["err_diffuse"] + _zKw * _se(_P[w_]["err_diffuse"]) for w_ in _IMMOD}
     _w = min(_ub, key=_ub.get)
-    _c = {m_: _P[m_]["err_drift"] - _z1 * _se(_P[m_]["err_drift"]) - _ub[_w] for m_ in _IMMOD}
+    _c = {m_: _P[m_]["err_drift"] - _zKw * _se(_P[m_]["err_drift"]) - _ub[_w] for m_ in _IMMOD}
     _inf = [m_ for m_ in _IMMOD if _P[m_]["informative"]]
     _cw[f"{v}"] = dict(witness=_w, witness_err=_P[_w]["err_diffuse"], witness_upper=_ub[_w], cert=_c,
                        informative=_inf, min_informative=min(_c[m_] for m_ in _inf),
                        min_model=min(_inf, key=lambda m_: _c[m_]), n_positive=sum(_c[m_] > 0 for m_ in _inf))
 F["imnet_common_witness"] = _cw
 F["imnet_common_witness_K"] = _Kw
+F["imnet_common_witness_K_witness"], F["imnet_common_witness_K_model"] = _Kw_w, _Kw_m
 F["imnet_common_witness_z"] = float(_zKw)
+# Proposition 1 holds for the ImageNet inputs up to float32 rounding: the spacing of float32 numbers at the largest
+# input (clean pixel at most 1 plus six noise standard deviations) over the noise standard deviation of each member,
+# largest over both members and every v. Regime parameters come from the script that ran them.
+_IMFOG = {f: (float(a), float(sg)) for f, a, sg in _re.findall(r'"(drift|diffuse)": dict\(a=([\d.]+), sigma=([\d.]+)\)',
+                                                              open(os.path.join(BASE, "kaggle_imnet_fog/imnet_fog.py")).read())}
+_f32 = []
+for f_, (a_, sg_) in _IMFOG.items():
+    for v in IM_V:
+        _t = math.log(1 + 2 * a_ * v / sg_ ** 2) / (2 * a_)
+        _sd = math.sqrt(sg_ ** 2 / (2 * a_) * (1 - math.exp(-2 * a_ * _t)))
+        _f32.append(float(np.spacing(np.float32(1 + 6 * _sd))) / _sd)
+F["imnet_f32_step_over_sd"] = max(_f32)
 # ranks (1 = lowest error) at v = 0.042 on each member
 _r042 = _rank["0.042"]
 F["imnet_rank_042"] = {k: {m_: 1 + sorted(_r042[k].values()).index(e) for m_, e in _r042[k].items()} for k in ("err_drift", "err_diffuse")}
