@@ -382,7 +382,7 @@ word("V1 is the main number, as the rule fixed", "as our rule required, these ar
 _ps_max = max(abs(_N[n_][v]["d_raw_mean"]) for n_ in ("fjgn", "fjln") for v in _outer3)
 check("abstract: GN/LN below 0.02", "most extrapolated pairs, under $@$ more with GroupNorm or layer\nnormalization", _ps_max, rnd="up")
 check("contribution: GroupNorm/layer norm keep the gap below", "or layer normalization this gap stays below $@$ in seed means", _ps_max, rnd="up")
-word("contribution: the outcome was mixed", "our pre-specified rule calls\nthe result mixed because with layer normalization one outer pair still passes", (_npos["fjgn"], _npos["fjln"]) == (0, 1))
+word("contribution: the outcome was mixed", "our pre-specified rule calls\nthe result mixed because with layer normalization one pair beyond the training range still passes", (_npos["fjgn"], _npos["fjln"]) == (0, 1))
 # the discussion's restatements of the 7.7, 2.1 and 0.07-0.09 results were cut for space (review 17)
 # "about fivefold" left the discussion (review 18): the ratio depends on which BN model is the base
 check("discussion: CIFAR-10-C cells", "help BN-adapt ($@$ of $@$ cells; Appendix", F("bench_cells_helped"), F("bench_cells_helped") + F("bench_cells_hurt"))
@@ -654,8 +654,8 @@ word("discussion: zero padding opened a gap", "with zero padding BN-adapt itself
 check("blur pair decomposition", "avoidable gap $\\Delta_{\\text{frozen}}$ is $@$ times larger under deterministic blur\n($@$ against $@$), and BN-adapt recovers $@\\%$ of that gap under\ndeterministic blur but only $@\\%$ under heat-equation blur, a factor of $@$",
       _gd / _gh, _gd, _gh, 100 * _fd, 100 * _fh, _fd / _fh)
 check("abstract: blur ratio", "statistics removes $@$ times as much error under noise-free as under noisy blur", F("blur_ratio_bn"))
-check("abstract: blur factor split", "a factor of $@$ of it lies in a\nlarger avoidable gap to a classifier retrained per severity", _gd / _gh)
-word("abstract: only part of the factor lies in the avoidable gap", "a factor of $2.3$ of it lies in a\nlarger avoidable gap",
+check("abstract: blur factor split", "the noise-free blur's gap is $@$ times larger", _gd / _gh)
+word("abstract: only part of the factor lies in the oracle gap", "the noise-free blur's gap is $2.3$ times larger",
      1 < _gd / _gh < F("blur_ratio_bn"))
 check("contribution: blur factor split", "the $@$ is a\n$@$-fold larger avoidable gap times a $@$-fold larger\nfraction of that gap recovered", F("blur_ratio_bn"), _gd / _gh, _fd / _fh)
 check("conclusion: blur factor split", "and a $@$-fold one in\noracle-measured avoidable error", _gd / _gh)
@@ -766,7 +766,7 @@ word("fog and noise oracles agree to about run-to-run variation", "Fog and noise
 word("conclusion: fog and noise oracles agree to about run-to-run variation", "Fog and noise\noracles agree to about run-to-run variation in our main family, but the oracle is\ncertifiably loose", _fn_agree)
 word("conclusion and abstract: loose for the 15-epoch recipe", "certifiably loose on images for our\n15-epoch recipe", F("cert_all_pos") > 0 and F("cert_all_by_joint200") > 0)
 # round 22: "loose on images" left the abstract for length (Sections 5.4 and 5.5 and the conclusion state it)
-word("abstract: the reference is recipe-relative", "Benchmarks should also\nreport gaps to such recipe-relative references", F("cert_all_pos") > 0)
+word("abstract: the reference is recipe-relative", "against a classifier retrained per\nseverity with the same recipe", F("cert_all_pos") > 0)
 word("introduction: cross-family alone certifies little beyond chance", "cross-family equivalences alone certify little beyond chance",
      F("cert_dissipative_tail") > 0.05 and F("sgd_cert_dissipative_tail") > 0.05)
 diffuse_dev = max(abs(abl[k]["oracle"] - abl[k]["noise_oracle"]) for k in abl if k.startswith("fog_diffuse") and "noise_oracle" in abl[k])
@@ -1365,8 +1365,11 @@ design("limitations full budget", "single-model blur pair used @ epochs", const(
 _ff = sorted(F("fjf_pairs"), key=lambda r: r["v"])
 _head = [r["d_raw_mean"] for r in _ff if r["v"] > 0.15]
 _wl2 = F("wiener_lfl")["2.0"]["cert_slack"]
-check("limitations: slack ranges", "certified lower bounds for stored data, up to\n$@$ per certificate in fog and noise, $@$ for the reflect-padded and $@$ for the periodic blur", F("cert_all_max"),
-      max(F("control_witness200")["cert"]), max(WL["2.0"]["cert_slack_joint"]), rnd="down")
+check("limitations: slack ranges", "certified lower bounds for stored data, up to\n$@$ per certificate in fog and noise, $@$ for the reflect-padded blur ($@$ against the SGD\nrun's oracle) and $@$ for the periodic one", F("cert_all_max"),
+      max(F("control_witness200")["cert"]), max(F("sgd_control_witness200")["cert"]), max(WL["2.0"]["cert_slack_joint"]), rnd="down")
+# (final audit) the fog and noise bound is the same in both runs
+word("limitations: fog and noise bound holds in both runs", "per certificate in fog and noise",
+     abs(F("cert_all_max") - F("sgd_cert_all_max")) < 5e-4)
 _f100 = {f"{q['v']:.3f}": q for q in F("fjf100_pairs")}
 # round 21: the CIFAR-100 sentence left the abstract for length and now closes the contributions' fog item
 word("contributions: both comparisons replicate on CIFAR-100", "The fog gap and blur ratio hold in direction on\nCIFAR-100;",
@@ -1676,7 +1679,11 @@ word("ImageNet: BN-adapt raises an informative gap, both from the rerun", "its\n
 word("ImageNet: BN-adapt from the shuffled rerun", "With shuffled batches it shrinks the gaps",
      "randperm" in _im_src and set(_IMR) == set(_IMBN))
 # abstract, contributions, Section 5.4, discussion, limitations, conclusion
-for _lab, _t in (("abstract", "Six pretrained ImageNet classifiers never\ntrained on fog err more on the\nlower-contrast member"),
+# (final audit) the abstract's one clause follows the outcome class (rules/2026-10-21: "The abstract gets only one
+# clause, according to the outcome class"): not specific to batch normalization
+word("abstract: ImageNet clause states the outcome class", "six pretrained ImageNet\nclassifiers with batch or layer normalization, never trained on fog, err more",
+     F("imnet_H1") and not F("imnet_H2") and "not specific to batch normalization" in F("imnet_outcome"))
+for _lab, _t in (("abstract", "classifiers with batch or layer normalization, never trained on fog, err more on the\nlower-contrast member"),
                  ("contributions", "Six classifiers, never trained on fog,\nshow the gap with batch or layer normalization, larger with layer normalization at\nequivalent noise variance $v \\ge 0.021$"),
                  ("conclusion", "six pretrained ImageNet classifiers with batch or\nlayer normalization err more at"),
                  ("discussion", "The fog gap also appears in all six pretrained ImageNet classifiers we tested"),
@@ -1690,7 +1697,7 @@ for _lab, _t in (("abstract", "err more on the lower-contrast member at $@$ of $
     check(f"ImageNet in the {_lab}: positive of informative pairs", _t, F("imnet_positive_total"), F("imnet_informative_total"))
 word("contributions: ImageNet models never trained on fog, three of each normalization", "Six classifiers, never trained on fog,\nshow the gap with batch or layer normalization",
      _never_fog and sorted(_im_bn_ln.values()) == ["bn"] * 3 + ["ln"] * 3)
-word("abstract: equal-information fog pairs show the mix, at both scales", "Fog pairs with provably\nequal Bayes risk show the mix.",
+word("abstract: equal-information fog pairs show the mix, at both scales", "On fog pairs with provably equal Bayes risk, six pretrained ImageNet",
      F("imnet_positive_total") >= 2 and F("imnet_H1") and _every_seed)
 check("mechanism: LN larger from", "layer-normalized ImageNet models at $v \\ge @$, whose", F("imnet_ln_above_bn_from"))
 # round 21: "mechanism: BN-adapt closes most of the ImageNet gap at small v" removed with its clause (the
@@ -1843,7 +1850,7 @@ word("ranking: ViT-B/16 best on diffusion, fifth on drift", "ViT-B/16 is the bes
      _rk42["err_diffuse"]["vit_b_16"] == 1 and _rk42["err_drift"]["vit_b_16"] == 5)
 # (review 28) both rankings order avoidable error only; (review 29) the Bayes risk is a property of each member, not of
 # the models
-word("ranking: both rankings order avoidable error only", "Since each member has a single\nBayes risk, the same for all six models, and the two members share it, both rankings\norder avoidable error only; that they disagree means a robustness ranking on one\ncorruption need not hold on another that carries the same information",
+word("ranking: both rankings order avoidable error only", "Since each member has a single\nBayes risk, the same for all six models, and the two members share it, both rankings\norder avoidable error (error above the Bayes risk) only; that they disagree means a robustness ranking on one\ncorruption need not hold on another that carries the same information",
      _tau[0.042] < 0.5 and _RK["0.042"]["discordant"] > 0 and "label{prop:equivalence}" in BODY)
 word("ranking: Section 5.7, both rankings avoidable error", "both rankings order avoidable error only, since each member has a\nsingle Bayes risk, the same for all six models", _tau[0.042] < 0.5)
 word("ranking: tau is computed as in Table 16, over informative models", "from three-seed means of the informative models",
@@ -1868,7 +1875,7 @@ _cwv = {float(v): r_ for v, r_ in _CW.items()}
 _fsrc = src("paper/facts.py")
 from statistics import NormalDist as _ND
 _norm_ppf = _ND().inv_cdf
-check("common witness: K, its parts and the images", "one Bonferroni correction runs jointly over all $@$ bounds: the $@$\nwitness bounds of that section (one per witness, model and $v$) and the $@$ bounds on\nthe certified models' own errors (one per model and $v$), so that all hold together at\nlevel $@$; margins use the $@$ images",
+check("common witness: K, its parts and the images", "one Bonferroni correction runs jointly over all $@$ bounds: the $@$\nwitness bounds (one per witness, model and $v$, conservatively, since a witness's bound does\nnot depend on the model) and the $@$ bounds on\nthe certified models' own errors (one per model and $v$), so that all hold together at\nlevel $@$; margins use the $@$ images",
       F("imnet_common_witness_K"), F("imnet_common_witness_K_witness"), F("imnet_common_witness_K_model"), 0.05,
       1000 * const(_IMS, r"^PER_CLASS = (\d+)"), cls="design")
 word("common witness: K is witness x model x v plus model x v, one correction", "one Bonferroni correction runs jointly over all $252$ bounds",
@@ -1888,11 +1895,17 @@ word("common witness: every informative model certified there", "every informati
      all(_cwv[v]["n_positive"] == len(_cwv[v]["informative"]) for v in (0.01, 0.021, 0.042, 0.089)))
 # exact equality: 0.005 would round to 0.01 under check()
 _cw_last0 = max(v for v in _cwv if _cwv[v]["min_informative"] <= 0)
-word("common witness: nothing at small v", "at $v \\le 0.005$ it certifies nothing for ViT-B/16 itself", _cw_last0 == 0.005)
-word("common witness: positive above it", "it certifies nothing for ViT-B/16 itself",
-     all(_cwv[v]["min_informative"] > 0 for v in _cwv if v > max(w for w in _cwv if _cwv[w]["min_informative"] <= 0)))
-word("common witness: nothing for ViT-B/16 at small v", "it certifies nothing for ViT-B/16 itself",
-     all(_cwv[v]["cert"]["vit_b_16"] <= 0 and _cwv[v]["min_model"] == "vit_b_16" for v in (0.0025, 0.005)))
+# (final audit) the small-v exception in full: at the smallest v only the batch-normalized models are certified,
+# at the next all but ViT-B/16; above that every informative model
+_bn3 = ["efficientnet_b0", "resnet50_v1", "resnet50_v2"]
+word("common witness: at the smallest v only the batch-normalized models", "at $v = 0.0025$ it certifies only the three batch-normalized models",
+     sorted(m_ for m_, c_ in _cwv[0.0025]["cert"].items() if c_ > 0) == _bn3 and len(_cwv[0.0025]["informative"]) == 6)
+word("common witness: at v = 0.005 all but ViT-B/16", "and at $v = 0.005$ all\nbut ViT-B/16",
+     [m_ for m_, c_ in _cwv[0.005]["cert"].items() if c_ <= 0] == ["vit_b_16"] and len(_cwv[0.005]["informative"]) == 6)
+check("common witness: the two smallest v", "at $v = @$ it certifies only the three batch-normalized models, and at $v = @$ all",
+      min(_cwv), sorted(_cwv)[1])
+word("common witness: treated as fixed, recipes tuned on the validation set", "treat the pretrained models as fixed, although their recipes were tuned on\nthe ImageNet validation set",
+     "IMAGENET1K_V1" in src(_IMS), cls="design")
 for _lab, _t in (("caption", "with binomial margins corrected jointly over all bounds, every model's is at least $@$ at this $v$"),
                  ("abstract", "where every model's avoidable error on the lower-contrast member is\ncertified, without an oracle, to be at least $@$")):
     check(f"common witness in the {_lab}", _t, _cwv[0.042]["min_informative"], rnd="down")
@@ -2035,8 +2048,8 @@ word("Appendix A: two failed, one held, one reclassified", "We first recorded th
 _prereg_outcomes = [m_.group(1).split()[0].rstrip(":.") for m_ in re.finditer(r"\n(?:Wiener|Fog ablation|DANN|TENT)[^&]*&[^&]*&\s*([^&]*?)\s*&", "\n" + _table_rows("tab:prereg"))]
 word("Appendix A: ImageNet result moved to the abstract's first evidence", "the rule placed the result in one clause of the abstract; after\nseeing it we made it the abstract's first piece of evidence. The test, its rule and its\noutcome are unchanged",
      "The abstract gets only one clause" in src("rules/2026-10-21_imagenet_and_single_blur.md").replace("\n  ", " ")
-     and 0 <= re.search(r"Six\s+pretrained\s+ImageNet\s+classifiers\s+never", BODY).start() < BODY.find("On CIFAR-10, fog-trained"))
-word("introduction: predictions and rules written before their runs", "Our main predictions and decision rules were written before their runs",
+     and 0 <= (_m6.start() if (_m6 := re.search(r"six\s+pretrained\s+ImageNet\s+classifiers\s+with\s+batch\s+or\s+layer", BODY)) else -1) < BODY.find("On CIFAR-10, fog-trained"))
+word("introduction: predictions and rules written before their runs", "The predictions and decision rules of Appendix~\\ref{app:prereg} were written before their runs",
      all(src(f) for f in ("PREREG_v3.md", "PREREG_v4_fog_ablation.md", "PREREG_v5_dann_lambda.md", "PREREG_v6_tent_hyperparams.md"))
      # the six rule documents the paper reports, by name, and no other rule document in rules/ (review 25)
      and sorted(f for f in os.listdir(os.path.join(ROOT, "rules")) if f != "README.md") == [
@@ -2056,7 +2069,7 @@ word("Wiener: first recorded as failed, now inconclusive", "We first recorded th
 # reruns" (review 25: two reruns; the check moved next to the other 27 October checks)
 word("contribution: the CIFAR-10 blur comparison is exploratory", "In\nan exploratory comparison of two blurs that leave their 15-epoch frozen ResNet-18", _unruled)
 word("abstract: the CIFAR-10 blur comparison is exploratory", "In an exploratory comparison, re-estimating", _unruled)
-word("conclusion: the excess is visible, its avoidability is not", "only\nProposition~\\ref{prop:equivalence} shows that this excess is avoidable",
+word("conclusion: the excess is visible, its avoidability is not", "frozen error alone does not show that this excess is avoidable",
      all(abs(r["t_drift"] - r["t_diffuse"]) > 0 and r["v"] > 0 for r in F("fjf_pairs")))
 word("the Wiener witness is for the periodic implementation", "The witness below does the same for the periodic implementation of the\ncontrol",
      "fft" in src("kaggle_oct3_wiener/wiener_lfl.py").lower())
@@ -2134,7 +2147,8 @@ PRESPEC_MAP = {
     "confirmed by pre-specified single-model reruns ($7.4$": ["Single-model blur pair, 15 epochs", "Single-model blur pair, 200 epochs"],
     "confirmed by pre-specified single-model reruns, $7.4$": ["Single-model blur pair, 15 epochs", "Single-model blur pair, 200 epochs"],
     "our pre-specified rule calls the result mixed": ["Normalization"],
-    "Our main predictions and decision rules were written before their runs": [_ALL],
+    "The predictions and decision rules of Appendix~\\ref{app:prereg} were written before their runs": [_ALL],
+    "this ranking, which describes these six models only, and the witness below are outside the rule": ["Pretrained ImageNet models"],
     "We call a prediction or decision rule \\emph{pre-specified}": [_ALL],
     "list every prediction and decision rule fixed before its run": [_ALL],
     "A pre-specified rerun (Table~\\ref{tab:rules}) with a single frozen model": ["Single-model blur pair, 15 epochs"],
