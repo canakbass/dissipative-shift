@@ -261,8 +261,9 @@ _main4 = [o.split()[0].rstrip(":.") for o in first]
 _count_ok = len(first) == 4 and _main4.count("Failed") == 2 and _main4.count("Held") == 1 and _main4.count("First") == 1
 word("appendix prereg count", "of these four, two failed, one was not\nmet in a first test that we record as inconclusive and was met in its repeat, and one\nheld", _count_ok)
 # (review 30) the introduction leaves the normalization direction open; Section 5.4 states where layer normalization acts
-word("introduction: ImageNet layer normalization acts per token, untested", "These models normalize each\ntoken or position across channels, unlike the single-group variant that shrinks the gap on\nCIFAR-10; why they show the larger gap was not tested",
-     "acts per token (or position) across channels" in BODY and "Neither was tested." in BODY)
+word("introduction: ImageNet layer normalization acts per token, untested", "The layer-normalized ImageNet\nmodels normalize each token or position across channels, unlike our CIFAR-10 layer normalization,\none group over all channels and pixels, which shrinks the gap there; why they show the larger gap was not tested",
+     "acts per token (or position) across channels" in BODY and "Neither was tested." in BODY
+     and re.search(r"^        return nn\.GroupNorm\(1, channels\)$", src("kaggle_oct3_runner/runner.py"), re.M) is not None)
 # (review 30) the introduction no longer counts the outcomes ("introduction: prereg count" re-pointed); Appendix A does
 word("introduction: prereg count", "that appendix reports every outcome, including the predictions that failed", _count_ok)
 word("main predictions starred", "A star marks the prediction each document named as its main one",
@@ -378,10 +379,10 @@ check("checks: BN-adapt closes", "absorb scale\nand offset and close the gap (to
       max(F("pad_c10_bn_commuting_max"), F("pad_c100_bn_commuting_max")), max(abs(q["bn_gap"]) for q in F("fjr_adapt")), rnd="up")
 word("checks: BN-adapt closes (condition)", "and close the gap (to within", _v1_bn_clean
      and not any(_P[k]["bnadapt"][q]["positive"] for _P in (_P10, _P100) for k in ("reflect", "circular", "haze") for q in _pv))
-check("V1: keeps the gap", "at these pairs, by $@$ and $@$, the main numbers under the rule", *[_V1[k]["d_raw_mean"] for k in _outer2])
+check("V1: keeps the gap", "at these pairs, by $@$ and $@$, the main numbers by a reporting rule", *[_V1[k]["d_raw_mean"] for k in _outer2])
 word("rules: V1 is the main number", "Frozen: $2$ of $3$ outer pairs pass, so the gap is not a zero-padding artifact; BN-adapt: no pair passes; main numbers moved here, as fixed in advance",
      "the paper's main number moves to V1's difference" in src("rules/2026-10-05_retraining_and_normalization.md").replace("\n", " "))
-word("V1 is the main number, as the rule fixed", "the main numbers under the rule\nfixed before the run",
+word("V1 is the main number, as the rule fixed", "the main numbers by a reporting rule\nfixed before the run (Table~\\ref{tab:rules}), with the zero-padded values beside them",
      "the paper's main number moves to V1's difference" in src("rules/2026-10-05_retraining_and_normalization.md").replace("\n", " ") and _every_seed)
 _ps_max = max(abs(_N[n_][v]["d_raw_mean"]) for n_ in ("fjgn", "fjln") for v in _outer3)
 check("abstract: GN/LN below 0.02", "most extrapolated pairs, under $@$ more with GroupNorm or layer\nnormalization", _ps_max, rnd="up")
@@ -650,7 +651,7 @@ word("blur pair: found in the SGD run, repeated in the main run", "The blur pair
 _gd = F("gauss_blur_t2_frozen") - F("gauss_blur_t2_oracle")
 _gh = F("blur_heat_t2_frozen") - F("blur_heat_t2_oracle")
 _fd, _fh = F("gauss_blur_t2_bn_removes") / _gd, F("blur_heat_t2_bn_removes") / _gh
-word("contribution: the ratio is the product of the two factors", "measured against the oracle, the avoidable gap itself is",
+word("contribution: the ratio is the product of the two factors", "Measured against the oracle, the avoidable gap itself is",
      math.isclose(_gd / _gh * _fd / _fh, F("blur_ratio_bn"), rel_tol=1e-9))
 check("discussion: tightness of BN-adapt's lower bound", "its oracle-measured tightness (the recovered fraction)\ndiffered $@$-fold between our blurs", _fd / _fh)
 word("discussion: zero padding opened a gap", "with zero padding BN-adapt itself opened a\ngap between matched members",
@@ -1648,7 +1649,7 @@ _neg_p = [p for p in _IMF[_neg_m[0]]["pairs"] if p["v"] == _neg[_neg_m[0]][0]][0
 check("ImageNet: the negative pair", "EfficientNet-B0 at $v = @$ (verified negative,\n$@$)",
       _neg_p["v"] if _neg_p else -1, _neg_p["gap"] if _neg_p else -1)
 word("ImageNet: the negative pair is EfficientNet-B0's", "EfficientNet-B0 at $v =", _neg_m == ["efficientnet_b0"])
-check("ImageNet: LN larger from v = 0.021", "and at $v \\ge @$\nevery layer-normalized model's gap exceeds every batch-normalized one's (at $v = @$,\n$+@$ for ViT-B/16 against $+@$ for ResNet-50 V1",
+check("ImageNet: LN larger from v = 0.021", "Descriptively, at $v \\ge @$\nevery layer-normalized model's gap exceeds every batch-normalized one's, over all pairs, informative\nor not (at $v = @$,\n$+@$ for ViT-B/16 against $+@$ for ResNet-50 V1",
       F("imnet_ln_above_bn_from"), 0.042, _g42["vit_b_16"], _g42["resnet50_v1"])
 word("ImageNet: ResNet-50 V1 has the largest BN gap at 0.042", "for ViT-B/16 against $+0.102$ for ResNet-50 V1, the largest batch-normalized\ngap at that $v$",
      max(_IMBN, key=_g42.get) == "resnet50_v1" and F("imnet_bn_gap_max_at_042") == _g42["resnet50_v1"])
@@ -1659,7 +1660,7 @@ word("ImageNet: every LN gap above every BN gap at v >= 0.021, not below", "ever
 check("ImageNet: inverse map restores", "the drift member errs within\n$@$ of the unmapped diffusion member at every informative pair (seed means; the rule's\nfloor is at most $@$ per seed)",
       F("imnet_inv_restore_max"), F("imnet_floor_max"), rnd="up")
 _r042 = {m_: [p["bn_gap"] for p in _IMR[m_]["pairs"] if p["v"] == 0.042][0] for m_ in ("resnet50_v1", "resnet50_v2")}
-check("ImageNet: BN-adapt", "shrinks the gaps at $v \\le @$ to at most $@$ and\nEfficientNet-B0's to at most $@$ at every $v$, but leaves $@$ and $@$ in\nResNet-50 V1 and V2 at $v = @$ and raises V2's at $v = @$ from $@$, its\nfrozen gap in the shuffled rerun (Table~\\ref{tab:imnet}), to $@$",
+check("ImageNet: BN-adapt", "shrinks the gaps at $v \\le @$ to at most $@$ and\nEfficientNet-B0's to at most $@$ at every $v$, but leaves $@$ and $@$ in\nResNet-50 V1 and V2 at $v = @$ and raises V2's at $v = @$ from $@$, its\nfrozen gap in the shuffled rerun, to $@$",
       0.005, F("imnet_bn_small_v_max"), F("imnet_bn_effnet_max"), _r042["resnet50_v1"], _r042["resnet50_v2"], 0.042,
       0.089, F("imnet_r2_v2_089", "frozen"), F("imnet_r2_v2_089", "bnadapt"), rnd=[None, "up", "up", None, None, None, None, None, None])
 # round 21: the mapped-back comparison is not the rule's floor (that is the gap between the two mapped-back
@@ -1774,10 +1775,11 @@ design("single-model blur: training points", "on $t = @$ and $@$ of both blurs\n
 word("single-model blur: five equal parts", "(a fifth of the images each)",
      'grid = [("gauss_blur", 0.0)] + [(fam, t) for fam in BLUR_JOINT_FAMILIES for t in BLUR_GRID["train_ts"] if t > 0]' in _bjsrc
      and "n_per = N_TRAIN_IMG // len(grid)" in _bjsrc and "epochs=EPOCHS)" in _bjsrc, cls="design")
-# (review 30) "contributions: the reruns' oracle-measured split" and "contributions: single-model blur" removed with
-# their clauses; the reruns' ratios and factors are stated and checked in Section 5.2 and the conclusion
+# (review 30) "contributions: single-model blur" removed with its clause; the reruns' ratios are stated and checked
+# in Section 5.2 and the conclusion
 check("conclusion: single-model blur", "a $7.2$-fold difference (confirmed by pre-specified\nsingle-model reruns, $@$ at 15 epochs and $@$ at 200)", _bj["ratio_of_means"], _bjf["ratio_of_means"])
 _ep15, _ep200 = const(_O27, r"^EPOCHS = (\d+)"), const(_O27, r"^FULL_EPOCHS = (\d+)")
+check("contributions: the reruns' oracle-measured split", "($@$ at @ epochs and $@$ at @ in the reruns;", _bj["gap_ratio"], _ep15, _bjf["gap_ratio"], _ep200)
 # (review 30) "contributions: rerun epochs" removed with the contribution's rerun clause
 design("conclusion: rerun epochs", "$7.4$ at @ epochs and $12.4$ at @) in the error", _ep15, _ep200)
 word("contributions and conclusion: the reruns confirmed the ratio", "single-model reruns",
@@ -1946,7 +1948,7 @@ check("introduction: the inverse map closes the gap", "undoing the known contras
 word("introduction: standardization closes it on CIFAR-10 (not tried on ImageNet)", "and on CIFAR-10 a model\ntrained on images standardized one by one has no gap",
      _npos["fjstd"] == 0 and all(abs(q["d_raw_mean"]) < 0.01 for q in _N["fjstd"].values())
      and "standardiz" not in src(_IMS).lower())
-word("introduction: frozen error does not show it", "The point is that frozen error,\nand the rankings built on it, do not show this",
+word("introduction: frozen error does not show it", "the point is that frozen error,\nand the rankings built on it, do not show that it is avoidable",
      F("imnet_positive_total") >= 2 and _tau[0.042] < 0.5)
 # CHANGELOG.md names theorems, propositions and appendices, never their numbers (they change)
 _bad_ref = re.search(r"\b(?:Corollary|Proposition|Theorem|Lemma|Appendix|Table|Figure)\s+[A-Z0-9]\b", src("CHANGELOG.md"))
@@ -2146,7 +2148,7 @@ PRESPEC_MAP = {
     "although we had predicted it to be nearly reversible": ["Fog ablation"],
     "Neither prediction held.": ["Fog ablation"],
     "is rejected, as the test document specified": ["Fog ablation"],
-    "the main numbers under the rule fixed before the run": ["Trained with reflect padding"],
+    "the main numbers by a reporting rule fixed before the run": ["Trained with reflect padding"],
     "so the rule fixed before the runs calls the outcome mixed": ["Normalization"],
     "One seed cannot pass the rule": ["CIFAR-100 and Tiny-ImageNet"],
     "The rule of Section~\\ref{sec:fog-ablation} applies with two differences": ["Pretrained ImageNet models"],
