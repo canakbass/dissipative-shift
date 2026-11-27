@@ -291,7 +291,7 @@ _V0 = {f"{q['v']:.3f}": q for q in F("fjf_pairs")}
 _V1 = {f"{q['v']:.3f}": q for q in F("fjr_pairs")}
 _V1a = {f"{q['v']:.3f}": q for q in F("fjr_adapt")}
 _hd = [_V[k]["d_raw_mean"] for _V in (_V0, _V1) for k in _outer2]
-for lab, tpl in (("abstract", "without per-image standardization err $@$ to\n$@$ more at the two most extrapolated pairs"),
+for lab, tpl in (("abstract", "without\nper-image standardization err $@$ to $@$ more at the most extrapolated pairs"),
                  ("contribution", "standardization (reflect or zero padding) err $@$ to $@$ more on the\nlower-contrast member at the two pairs farthest beyond their training range"),
                  ("conclusion", "standardization err\n$@$ to $@$ more on the lower-contrast member of the most extrapolated\nequal-information fog pairs")):
     check(f"headline range ({lab})", tpl, min(_hd), max(_hd))
@@ -301,7 +301,7 @@ word("abstract: the lower-contrast member costs more error", "standardization er
      all(F("matched_contrast")[k]["drift"] < F("matched_contrast")[k]["diffuse"] and _V[k]["d_raw_mean"] > 0 for _V in (_V0, _V1) for k in _outer2))
 word("headline: the two most extrapolated pairs, every seed", "farthest beyond their\ntraining range (the most extrapolated pairs; seed means, positive in each seed)",
      len(_outer2) == 2 and all(_V[k]["positive"] and min(_V[k]["d_raw"]) > 0 for _V in (_V0, _V1) for k in _outer2))
-word("abstract: two padding models behind the headline", "On CIFAR-10, fog-trained\n200-epoch batch-normalized ResNet-18 models without per-image standardization err",
+word("abstract: two padding models behind the headline", "On CIFAR-10, fog-trained 200-epoch batch-normalized ResNet-18 models without\nper-image standardization err",
      len(_hd) == 4 and set(_V0) >= set(_outer2) and set(_V1) >= set(_outer2))
 _every_seed = len(_outer2) == 2 and all(_V[k]["positive"] and min(_V[k]["d_raw"]) > 0 for _V in (_V0, _V1) for k in _outer2)
 # (review 29) the abstract's "(seed means, positive in each seed)" was cut for words; the caveat stays in the contributions
@@ -385,7 +385,7 @@ word("rules: V1 is the main number", "Frozen: $2$ of $3$ outer pairs pass, so th
 word("V1 is the main number, as the rule fixed", "the main numbers by a reporting rule\nfixed before the run (Table~\\ref{tab:rules}), with the zero-padded values beside them",
      "the paper's main number moves to V1's difference" in src("rules/2026-10-05_retraining_and_normalization.md").replace("\n", " ") and _every_seed)
 _ps_max = max(abs(_N[n_][v]["d_raw_mean"]) for n_ in ("fjgn", "fjln") for v in _outer3)
-check("abstract: GN/LN below 0.02", "most extrapolated pairs, under $@$ more with GroupNorm or layer\nnormalization", _ps_max, rnd="up")
+check("abstract: GN/LN below 0.02", "most extrapolated pairs,\nunder $@$ with GroupNorm or layer normalization", _ps_max, rnd="up")
 check("contribution: GroupNorm/layer norm keep the gap below", "or layer normalization this gap stays below $@$ in seed means", _ps_max, rnd="up")
 word("contribution: the outcome was mixed", "our pre-specified rule calls\nthe result mixed because with layer normalization one pair beyond the training range still passes", (_npos["fjgn"], _npos["fjln"]) == (0, 1))
 # the discussion's restatements of the 7.7, 2.1 and 0.07-0.09 results were cut for space (review 17)
@@ -659,9 +659,9 @@ word("discussion: zero padding opened a gap", "with zero padding BN-adapt itself
 check("blur pair decomposition", "avoidable gap $\\Delta_{\\text{frozen}}$ is $@$ times larger under deterministic blur\n($@$ against $@$), and BN-adapt recovers $@\\%$ of that gap under\ndeterministic blur but only $@\\%$ under heat-equation blur, a factor of $@$",
       _gd / _gh, _gd, _gh, 100 * _fd, 100 * _fh, _fd / _fh)
 check("abstract: blur ratio", "statistics removes $@$ times as much error under noise-free as under noisy blur", F("blur_ratio_bn"))
-check("abstract: blur factor split", "the noise-free blur's gap is $@$ times larger", _gd / _gh)
-word("abstract: only part of the factor lies in the oracle gap", "the noise-free blur's gap is $2.3$ times larger",
-     1 < _gd / _gh < F("blur_ratio_bn"))
+# (JMLR 200-word abstract, 27 November) "abstract: blur factor split", "abstract: only part of the factor lies in the
+# oracle gap" and "abstract: the reference is recipe-relative" removed with their clause; the 2.3 is stated and
+# checked in the contributions, Section 5.2 and the conclusion
 check("contribution: blur factor split", "the avoidable gap itself is\n$@$ times larger under deterministic blur", _gd / _gh)
 check("conclusion: blur factor split", "and a $@$-fold one in\noracle-measured avoidable error", _gd / _gh)
 check("blur pair left after BN", "after BN-adapt, $@$ and $@$ remain above the\nrespective oracles",
@@ -771,7 +771,6 @@ word("fog and noise oracles agree to about run-to-run variation", "Fog and noise
 word("conclusion: fog and noise oracles agree to about run-to-run variation", "Fog and noise\noracles agree to about run-to-run variation in our main family, but the oracle is\ncertifiably loose", _fn_agree)
 word("conclusion and abstract: loose for the 15-epoch recipe", "certifiably loose on images for our\n15-epoch recipe", F("cert_all_pos") > 0 and F("cert_all_by_joint200") > 0)
 # round 22: "loose on images" left the abstract for length (Sections 5.4 and 5.5 and the conclusion state it)
-word("abstract: the reference is recipe-relative", "against a classifier retrained per\nseverity with the same recipe", F("cert_all_pos") > 0)
 word("introduction: cross-family alone certifies little beyond chance", "cross-family equivalences alone certify little beyond chance",
      F("cert_dissipative_tail") > 0.05 and F("sgd_cert_dissipative_tail") > 0.05)
 diffuse_dev = max(abs(abl[k]["oracle"] - abl[k]["noise_oracle"]) for k in abl if k.startswith("fog_diffuse") and "noise_oracle" in abl[k])
@@ -1698,7 +1697,7 @@ for _lab, _t in (("abstract", "err more on the lower-contrast member at $@$ of $
     check(f"ImageNet in the {_lab}: positive of informative pairs", _t, F("imnet_positive_total"), F("imnet_informative_total"))
 word("contributions: ImageNet models never trained on fog, three of each normalization", "Six classifiers, never trained on fog,\nshow the gap with batch or layer normalization",
      _never_fog and sorted(_im_bn_ln.values()) == ["bn"] * 3 + ["ln"] * 3)
-word("abstract: equal-information fog pairs show the mix, at both scales", "On fog pairs with provably equal Bayes risk, six pretrained ImageNet",
+word("abstract: equal-information fog pairs show the mix, at both scales", "On fog pairs with equal Bayes risk, six pretrained ImageNet",
      F("imnet_positive_total") >= 2 and F("imnet_H1") and _every_seed)
 check("mechanism: LN larger from", "layer-normalized ImageNet models at $v \\ge @$, whose", F("imnet_ln_above_bn_from"))
 # round 21: "mechanism: BN-adapt closes most of the ImageNet gap at small v" removed with its clause (the
@@ -1812,7 +1811,7 @@ check("limitations: 200-epoch blur rerun", "where the blur ratio of the\n15-epoc
 design("limitations: 15-epoch rerun", "where the blur ratio of the\n@-epoch rerun held", _ep15)
 # abstract
 # (review 28) the reruns confirm the ratio, not its oracle-measured split (their rule covers only the ratio)
-word("abstract: the ratio confirmed by pre-specified single-model reruns", "a ratio confirmed by pre-specified single-model reruns;",
+word("abstract: the ratio confirmed by pre-specified single-model reruns", "In an exploratory comparison\nconfirmed by pre-specified reruns",
      _bj["outcome"] == _bjf["outcome"] == "replicates")
 # the ImageNet table: caption and header (the data rows are covered by the stale-table check)
 check("ImageNet table: images", "mean over three noise seeds of one fixed model on $@$ validation images (ten per class)",
@@ -1909,7 +1908,7 @@ check("common witness: the two smallest v", "at $v = @$ it certifies only the th
 word("common witness: treated as fixed, recipes tuned on the validation set", "treat the pretrained models as fixed, although their recipes were tuned on\nthe ImageNet validation set",
      "IMAGENET1K_V1" in src(_IMS), cls="design")
 for _lab, _t in (("caption", "with binomial margins corrected jointly over all bounds, every model's is at least $@$ at this $v$"),
-                 ("abstract", "where every model's avoidable error on the lower-contrast member is\ncertified, without an oracle, to be at least $@$")):
+                 ("abstract", "where every model's avoidable error on that member is certified, without an oracle, to\nbe at least $@$")):
     check(f"common witness in the {_lab}", _t, _cwv[0.042]["min_informative"], rnd="down")
 check("common witness in the introduction", "drift member is at least $@$ at $v = @$, jointly\nfor all six", _cwv[0.042]["min_informative"], 0.042, rnd=["down", None])
 word("common witness in the introduction: all six informative and certified", "jointly\nfor all six",
@@ -1920,7 +1919,7 @@ check("abstract: tau from mild to the highest severity with six", "(Kendall's $\
       _tau[min(_tau)], _tau[0.042])
 _v6 = [float(v) for v, r_ in _RK.items() if r_["n"] == 6]
 word("abstract: alike at mild severity, almost unrelated at the highest severity with all six informative",
-     "The two members rank them\nalike at mild severity and almost\nunrelatedly at the highest severity with all six informative",
+     "The members rank the six alike at mild\nseverity, almost unrelatedly at the highest\nseverity with all six informative",
      max(_v6) == 0.042 and abs(_tau[min(_tau)] - 1.0) < 1e-9 and _tau[0.042] == min(_tau[v] for v in _v6)
      and _cwv[0.042]["min_informative"] > 0)
 # Proposition 1's conditions for the ImageNet inputs, from the script that ran them
@@ -2079,7 +2078,7 @@ word("Wiener: first recorded as failed, now inconclusive", "first\nrecorded as f
 # "abstract: the CIFAR-10 blur comparison is exploratory" is now part of "abstract: confirmed by pre-specified single-model
 # reruns" (review 25: two reruns; the check moved next to the other 27 October checks)
 word("contribution: the CIFAR-10 blur comparison is exploratory", "In\nan exploratory comparison of two blurs that leave their 15-epoch frozen ResNet-18", _unruled)
-word("abstract: the CIFAR-10 blur comparison is exploratory", "In an exploratory comparison, re-estimating", _unruled)
+word("abstract: the CIFAR-10 blur comparison is exploratory", "In an exploratory comparison\nconfirmed by pre-specified reruns, re-estimating", _unruled)
 word("conclusion: the excess is visible, its avoidability is not", "frozen error alone does not show that this excess is avoidable",
      all(abs(r["t_drift"] - r["t_diffuse"]) > 0 and r["v"] > 0 for r in F("fjf_pairs")))
 word("the Wiener witness is for the periodic implementation", "The witness below does the same for the periodic implementation of the\ncontrol",
@@ -2133,6 +2132,17 @@ word("discussion: the oracle-free witness is the one of the ImageNet section", "
 # "control witness: larger against the SGD run's oracle" (its maximum stays in Limitations), and the SGD values
 # of "blur pair ratio" (7.7) and of "fog-noise against run-to-run change" (0.0051, 0.0083)
 
+# =========================================================================== JMLR author rules (jmlr.org/author-info.html)
+# "an abstract that does not exceed 200 words" (mathematics counted as one word) and "a condensed running title of
+# fifty (50) characters or less"
+_abs = BODY[BODY.index("\\begin{abstract}") + 16:BODY.index("\\end{abstract}")]
+_abs_words = len(re.sub(r"\$[^$]*\$", " M ", _abs).split())
+_short = re.search(r"\\ShortHeadings\{([^}]*)\}", src("paper/main.tex"))
+if _abs_words <= 200 and _short and len(_short.group(1)) <= 50:
+    PASSES += 1
+else:
+    FAILS.append(f"JMLR rules: abstract {_abs_words} words (max 200), running title {len(_short.group(1)) if _short else '?'} characters (max 50)")
+
 # =========================================================================== structural guard (review 27)
 # Every sentence outside Tables 6 and 7 that calls something pre-specified (or written, fixed or designed before
 # its run) is tied, by the hand-written map below, to rows of those tables. A new such sentence, or a map entry no
@@ -2173,6 +2183,7 @@ PRESPEC_MAP = {
     "The secondary prediction, that $10^{-1}$": ["TENT sweep"],
     "No setting beats the oracle, as predicted": ["DANN $\\lambda_{\\max}$ sweep"],
     "a ratio confirmed by pre-specified single-model reruns": ["Single-model blur pair, 15 epochs", "Single-model blur pair, 200 epochs"],
+    "In an exploratory comparison confirmed by pre-specified reruns": ["Single-model blur pair, 15 epochs", "Single-model blur pair, 200 epochs"],
     "confirmed by pre-specified single-model reruns, $7.4$": ["Single-model blur pair, 15 epochs", "Single-model blur pair, 200 epochs"],
     "our pre-specified rule calls the result mixed": ["Normalization"],
     "The predictions and decision rules of Appendix~\\ref{app:prereg} were written before their runs": [_ALL],
