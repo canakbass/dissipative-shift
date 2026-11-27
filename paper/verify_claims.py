@@ -378,10 +378,10 @@ check("checks: BN-adapt closes", "absorb scale\nand offset and close the gap (to
       max(F("pad_c10_bn_commuting_max"), F("pad_c100_bn_commuting_max")), max(abs(q["bn_gap"]) for q in F("fjr_adapt")), rnd="up")
 word("checks: BN-adapt closes (condition)", "and close the gap (to within", _v1_bn_clean
      and not any(_P[k]["bnadapt"][q]["positive"] for _P in (_P10, _P100) for k in ("reflect", "circular", "haze") for q in _pv))
-check("V1: keeps the gap", "at these pairs, by $@$ and $@$; as our rule required", *[_V1[k]["d_raw_mean"] for k in _outer2])
+check("V1: keeps the gap", "at these pairs, by $@$ and $@$, the main numbers under the rule", *[_V1[k]["d_raw_mean"] for k in _outer2])
 word("rules: V1 is the main number", "Frozen: $2$ of $3$ outer pairs pass, so the gap is not a zero-padding artifact; BN-adapt: no pair passes; main numbers moved here, as fixed in advance",
      "the paper's main number moves to V1's difference" in src("rules/2026-10-05_retraining_and_normalization.md").replace("\n", " "))
-word("V1 is the main number, as the rule fixed", "as our rule required, these are\nthe main numbers, with the zero-padded values beside them",
+word("V1 is the main number, as the rule fixed", "the main numbers under the rule\nfixed before the run",
      "the paper's main number moves to V1's difference" in src("rules/2026-10-05_retraining_and_normalization.md").replace("\n", " ") and _every_seed)
 _ps_max = max(abs(_N[n_][v]["d_raw_mean"]) for n_ in ("fjgn", "fjln") for v in _outer3)
 check("abstract: GN/LN below 0.02", "most extrapolated pairs, under $@$ more with GroupNorm or layer\nnormalization", _ps_max, rnd="up")
@@ -1289,8 +1289,7 @@ word("floor contributes little", "At $t \\ge 1$ the floor has little effect",
 check("reflect vs periodic small t", "than the periodic one\n($@$ against $@$ at $t = 0.5$)", _main_ctl[0.5], _B["blurfft_s0_a0@0.5"]["bn_removes"][0])
 word("reflect leaves more at t<=0.5", "At $t \\le 0.5$, however, the reflect-padded\nblur leaves more", all(_main_ctl[t] > _B[f"blurfft_s0_a0@{t}"]["bn_removes"][0] for t in (0.25, 0.5)))
 
-word("joint model added after earlier results, rules before their runs", "The joint model was added\nafter the separate-model results and its 200-epoch run after the 15-epoch one; each rule, including the choice of the\n200-epoch run as the main result, was fixed before its run",
-     bool(re.search(r"Joint model, 200 epochs[^\n]*& Before its run, after the 15-epoch joint results", BODY)), cls="design")
+
 # =========================================================================== matched fog pairs (3 October runs)
 _fj = sorted(F("fj_pairs"), key=lambda r: r["v"])
 _fcp = sorted(F("fc_pairs"), key=lambda r: r["v"])
@@ -1309,8 +1308,8 @@ word("separate: both members are training severities", "where both members are t
 check("clean model at chance (text)", "at chance at every pair ($@$ to $@$ error; it nominally\npasses at one pair", F("fc_clean_err_min"), F("fc_clean_err_max"))
 word("clean model: nominal pass at one pair, both at chance", "nominally\npasses at one pair, with both members at chance",
      F("fc_clean_npos") == 1 and all(min(r["clean"]["err_drift"], r["clean"]["err_diffuse"]) > 0.85 for r in F("fc_pairs")))
-word("200-epoch run as main result fixed in advance", "the choice of the 200-epoch run as the main result, was fixed\nbefore its run",
-     "main numbers moved here, as fixed in advance" in BODY)
+# (review 30) "200-epoch run as main result fixed in advance" and "joint model added after earlier results,
+# rules before their runs" (Section 5.4) removed with the Section 5.4 sentence; Appendix A and Table 8 keep the history
 word("sampling floor: joint model, or the clean model for separate models", "measured with the joint model, or the clean-only model for\nseparate models",
      '("fog_drift", td, "clean", s)]["err_frozen_inv"]' in src("paper/facts.py") and 'jb[("fog_drift", td, s)]["err_frozen_inv"]' in src("paper/facts.py"), cls="design")
 check("matched training range", "up to $v = @$ (drift severities up to\n$@$, diffusion up to $@$)", _fcp[0]["v"], _fcp[0]["t_drift"], _fcp[0]["t_diffuse"])
@@ -1657,7 +1656,7 @@ word("ImageNet: every LN gap above every BN gap at v >= 0.021, not below", "ever
      F("imnet_ln_above_bn_from") == 0.021 and max(_g42, key=_g42.get) == "vit_b_16"
      and all(min(p["gap"] for l_ in _IMLN for p in _IMF[l_]["pairs"] if p["v"] == v) > max(p["gap"] for b_ in _IMBN for p in _IMF[b_]["pairs"] if p["v"] == v)
              for v in _imv if v >= 0.021))
-check("ImageNet: inverse map restores", "the drift member errs within\n$@$ of the unmapped diffusion member at every informative pair (seed means; a\ndescriptive comparison outside the rule; the rule's floor is at most $@$ per seed)",
+check("ImageNet: inverse map restores", "the drift member errs within\n$@$ of the unmapped diffusion member at every informative pair (seed means; the rule's\nfloor is at most $@$ per seed)",
       F("imnet_inv_restore_max"), F("imnet_floor_max"), rnd="up")
 _r042 = {m_: [p["bn_gap"] for p in _IMR[m_]["pairs"] if p["v"] == 0.042][0] for m_ in ("resnet50_v1", "resnet50_v2")}
 check("ImageNet: BN-adapt", "shrinks the gaps at $v \\le @$ to at most $@$ and\nEfficientNet-B0's to at most $@$ at every $v$, but leaves $@$ and $@$ in\nResNet-50 V1 and V2 at $v = @$ and raises V2's at $v = @$ from $@$, its\nfrozen gap in the shuffled rerun (Table~\\ref{tab:imnet}), to $@$",
@@ -2064,10 +2063,10 @@ word("introduction: predictions and rules written before their runs", "The predi
 # (review 28) "introduction: two predictions failed" became "introduction: prereg count" (counted from Table 6)
 word("introduction: what is classical and what is new", "are classical;\nwhat is new here is to apply them along a corruption semigroup",
      "label{thm:certified}" in BODY and "hansen1974comparison" in BODY, cls="design")
-check_pow("Wiener: first test's narrower range", "the edge of a narrower range, $\\varepsilon$ from $10^{-4}$ to $@$", max(float(e) for e in WF[1.0]["err_wiener"]), cls="design")
-word("Wiener: first test at the edge, most modes attenuated", "its best regularizer sat at\nthe edge of a narrower range",
+# (review 30) the first test's grid and edge are stated in Appendix A only ("first test grid high", "first test best eps")
+word("Wiener: first test at the edge, most modes attenuated", "Its best regularizer, $\\varepsilon = 10^{-4}$, sat\nat the edge of the grid searched",
      WF[1.0]["best_eps"] == min(float(e) for e in WF[1.0]["err_wiener"]) and min(hs["1.0"], hs["2.0"]) > 0.5)
-word("Wiener: first recorded as failed, now inconclusive", "on the reflect-padded blur rather than the witness's periodic one, so the two possible causes are not separated, and we record the test as\ninconclusive, having first recorded it as failed",
+word("Wiener: first recorded as failed, now inconclusive", "first\nrecorded as failed, it is now recorded as inconclusive",
      "We first recorded the Wiener prediction as failed" in BODY
      and bool(re.search(r"Wiener[^\n]*&[^&]*&\s*First test: not met at either; inconclusive", _table_rows("tab:prereg"))))
 # "abstract: the CIFAR-10 blur comparison is exploratory" is now part of "abstract: confirmed by pre-specified single-model
@@ -2147,11 +2146,11 @@ PRESPEC_MAP = {
     "although we had predicted it to be nearly reversible": ["Fog ablation"],
     "Neither prediction held.": ["Fog ablation"],
     "is rejected, as the test document specified": ["Fog ablation"],
-    "as our rule required, these are the main numbers": ["Trained with reflect padding"],
+    "the main numbers under the rule fixed before the run": ["Trained with reflect padding"],
     "so the rule fixed before the runs calls the outcome mixed": ["Normalization"],
     "One seed cannot pass the rule": ["CIFAR-100 and Tiny-ImageNet"],
     "The rule of Section~\\ref{sec:fog-ablation} applies with two differences": ["Pretrained ImageNet models"],
-    "a descriptive comparison outside the rule": ["Pretrained ImageNet models"],
+    "the rule's floor is at most": ["Pretrained ImageNet models"],
     "the rule placed the result in one clause": ["Pretrained ImageNet models"],
     "A star marks a gap verified by the rule of Section": ["Pretrained ImageNet models"],
     "Parentheses mark pairs the rule skips": ["Pretrained ImageNet models"],
@@ -2170,7 +2169,6 @@ PRESPEC_MAP = {
     "confirmed by pre-specified single-model reruns, $7.4$": ["Single-model blur pair, 15 epochs", "Single-model blur pair, 200 epochs"],
     "our pre-specified rule calls the result mixed": ["Normalization"],
     "The predictions and decision rules of Appendix~\\ref{app:prereg} were written before their runs": [_ALL],
-    "this ranking, which describes these six models only, and the witness below are outside the rule": ["Pretrained ImageNet models"],
     "We call a prediction or decision rule \\emph{pre-specified}": [_ALL],
     "list every prediction and decision rule fixed before its run": [_ALL],
     "A pre-specified rerun (Table~\\ref{tab:rules}) with a single frozen model": ["Single-model blur pair, 15 epochs"],
@@ -2178,7 +2176,6 @@ PRESPEC_MAP = {
     "The like-for-like repeat, designed before its run": ["Wiener, like-for-like repeat"],
     "The pre-specified prediction concerned $t = 1$ and $t = 2$": ["Wiener (Sec."],
     "Under our pre-specified rule (Table~\\ref{tab:rules}), a pair shows a verified gap": ["Matched fog pairs, CIFAR-10"],
-    "the choice of the 200-epoch run as the main result, was fixed before its run": ["Joint model, 200 epochs"],
     "We tested both under rules fixed before the runs": ["Trained with reflect padding", "Normalization"],
     "A pre-specified sweep predicted that no setting would beat BN-adapt": ["TENT sweep"],
     "In a pre-specified test (Table~\\ref{tab:rules}), six torchvision classifiers": ["Pretrained ImageNet models"],
