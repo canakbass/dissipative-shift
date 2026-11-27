@@ -45,6 +45,11 @@ def _inline(text):
 
 
 BODY = _inline(TEX[TEX.find(r"\begin{document}"):])
+# Online Appendices 1-3 (JMLR: papers above 35 pages review slowly) are checked with the paper they belong to
+_OA_PATH = os.path.join(HERE, "online_appendix.tex")
+if os.path.exists(_OA_PATH):
+    _OAT = open(_OA_PATH).read()
+    BODY += "\n" + _inline(_OAT[_OAT.find(r"\begin{document}"):])
 BODY = re.sub(r"(?m)(?<!\\)%.*$", "", BODY)
 
 FAILS, PASSES = [], 0
@@ -506,7 +511,7 @@ word("four times the scattering", "four times the scattering coefficient",
      math.isclose(ablp["fog_diffuse"][1] / ablp["fog_drift"][1], 4.0))
 design("ablation sigmas (theory)", "regimes\n($\\sigma_{\\text{fog}} = @$ and $\\sigma_{\\text{fog}} = @$) reach",
        ablp["fog_drift"][1], ablp["fog_diffuse"][1])
-check("ablation end v (theory)", ") reach $@$ and\n$@$ (Appendix",
+check("ablation end v (theory)", ") reach $@$ and\n$@$ (Online Appendix",
       abl["fog_drift@3.0"]["v_eq"], abl["fog_diffuse@8.0"]["v_eq"])
 
 # =========================================================================== scope
@@ -991,10 +996,10 @@ check("5.6 summary: sweep", "A pre-specified sweep predicted that no\nsetting wo
       0.01 if "by more than 0.01" in src("PREREG_v6_tent_hyperparams.md") else -1, sw["gauss_noise"]["gap_best"])
 word("5.6 summary: the best is SGD under noise and the claim withdrawn", "so we withdrew the claim that entropy minimization adds nothing",
      len({r["seed"] for r in SW}) == 1 and sw["gauss_noise"]["gap_best"] > 0.01 and max(sw[f_]["gap_best"] for f_ in sw) == sw["gauss_noise"]["gap_best"])
-word("5.6 summary: DANN's verdict rests on a yardstick set after the runs", "(against a run-to-run yardstick set after the runs;\nAppendix~\\ref{app:dann})",
+word("5.6 summary: DANN's verdict rests on a yardstick set after the runs", "(against a run-to-run yardstick set after the runs;\nOnline Appendix~\\ref{app:dann})",
      "(set after the\nruns; below)" in BODY or bool(re.search(r"our yardstick \(set after the\s+runs; below\)", BODY)))
 check_pow("5.6 summary: Adam lr", "With Adam at\n$@$, TENT beats it", _ADAM_LR, cls="design")
-check("5.6 summary: Adam under noise", "TENT beats it by up to $@$ (Appendix",
+check("5.6 summary: Adam under noise", "TENT beats it by up to $@$ (Online Appendix",
       max(F("fixed", t, "bn_minus_tent") for t in ("0.02", "0.05", "0.1", "0.2")), rnd="up")
 
 # =========================================================================== DANN
@@ -1532,7 +1537,7 @@ _gapa, _gapb = _ga["frozen"][0] - _ga["oracle"][0], _gb["frozen"][0] - _gb["orac
 check("c100 blur pair", "the blurs leave their frozen models at $@$ and\n$@$ error, and BN-adapt removes $@$ and $@$, a $@$-fold ratio, or\n$@\\%$ and $@\\%$ of the gap to the oracles (oracle errors $@$, $@$)",
       _ga["frozen"][0], _gb["frozen"][0], _ga["bn_removes"][0], _gb["bn_removes"][0], F("c100_blur_ratio_bn"),
       100 * _ga["bn_removes"][0] / _gapa, 100 * _gb["bn_removes"][0] / _gapb, _ga["oracle"][0], _gb["oracle"][0])
-word("c100 blur three seeds", "Both comparisons hold in direction on CIFAR-100 (blur pair:\nAppendix~\\ref{app:dann}), and the fog gap also in separate\n15-epoch models",
+word("c100 blur three seeds", "Both comparisons hold in direction on CIFAR-100 (blur pair:\nOnline Appendix~\\ref{app:dann}), and the fog gap also in separate\n15-epoch models",
      all(v["n"] == 3 for v in _cb.values()) and all(len(r["d_raw"]) == 3 for r in _j100))
 # =========================================================================== pretrained ImageNet models and the single-model blur pair (21 October)
 _IMS = "kaggle_imnet_fog/imnet_fog.py"
@@ -2094,7 +2099,7 @@ word("recovered fractions: the SGD run's fractions are in Appendix G", "In the S
 # it first appears, and the caption of Table 7 lists them ("rules caption: what had no rule")
 # (review 27) the caption's list of analyses without a rule left for the general sentence of Section 4.1; the
 # DANN yardstick stays, because it was set after its runs and decides "no measurable edge"
-word("rules caption: the DANN yardstick was set after its runs", "(English translations in the code archive, \\texttt{rules/}). The DANN yardstick of Appendix~\\ref{app:dann} is not among these rules; it was set after its runs.",
+word("rules caption: the DANN yardstick was set after its runs", "(English translations in the code archive, \\texttt{rules/}). The DANN yardstick of Online Appendix~\\ref{app:dann} is not among these rules; it was set after its runs.",
      _unruled and not re.search(r"cross-family|certificat|yardstick", _table_rows("tab:rules") + _table_rows("tab:prereg"), re.I))
 # the run plan lists the factorial with what it would report (blur-factorial), but no pass/fail rule
 _fact_plan = "**blur-factorial.**" in src("rules/2026-10-02_matched_fog_pairs.md") and _unruled
@@ -2119,7 +2124,7 @@ _E15 = [const(f, r"^EPOCHS = (\d+)") for f in (BN_SCRIPT, "kaggle_cifar10_c/cifa
                                                "kaggle_oct3_runner/runner.py", ABL_SCRIPT)]
 design("runs: main run epochs", "TENT and EATA with Adam & @ &", const("kaggle_oct3_runner/runner.py", r"^EPOCHS = (\d+)"))
 word("runs: SGD and earlier runs at the same budget", "repeated in the main run & 15 &", len(set(_E15)) == 1 and _E15[0] == 15, cls="design")
-word("runs: earlier run at the same budget", "TENT and EATA with SGD & 15 & Appendix", len(set(_E15)) == 1 and _E15[0] == 15, cls="design")
+word("runs: earlier run at the same budget", "TENT and EATA with SGD & 15 & Online Appendix", len(set(_E15)) == 1 and _E15[0] == 15, cls="design")
 design("runs: fog ablation epochs", "each on its own severity grid, and their oracles & @ &", const(ABL_SCRIPT, r"^EPOCHS = (\d+)"))
 design("runs: separate matched models epochs", "over ranges matched in $v$, and their oracles & @ &", const("kaggle_oct3_runner/runner.py", r"^EPOCHS = (\d+)"))
 design("runs: joint model epochs", "variants at @ epochs only & @, @ &", const("kaggle_oct3_runner/runner.py", r"^FULL_EPOCHS = (\d+)"),
@@ -2142,6 +2147,18 @@ if _abs_words <= 200 and _short and len(_short.group(1)) <= 50:
     PASSES += 1
 else:
     FAILS.append(f"JMLR rules: abstract {_abs_words} words (max 200), running title {len(_short.group(1)) if _short else '?'} characters (max 50)")
+
+noted("JMLR rules: funding disclosure window", "support for this work in the 36 months",
+      "jmlr.org/author-info.html asks for third-party funding or support during the last 36 months before submission")
+
+# Online Appendices 1-3 (moved out of the paper for JMLR's 35-page guidance) and the code archive as Online Appendix 4
+word("online appendices: numbered as JMLR asks", "Online Appendices 1--3 accompany the paper; Online Appendix 4 is the code archive",
+     os.path.exists(_OA_PATH) and len(re.findall(r"\\section\{", _OAT)) == 3 and "\\renewcommand{\\thesection}{\\arabic{section}}" in _OAT,
+     cls="design")
+word("online appendices: the code archive is Online Appendix 4", "provided as Online Appendix~4",
+     # run inside the archive (its README at the root) or in the working tree (the archive in submission/)
+     any(os.path.exists(os.path.join(ROOT, d, "README.md")) and os.path.exists(os.path.join(ROOT, d, "paper", "facts.py"))
+         for d in ("", "submission")), cls="design")
 
 # =========================================================================== structural guard (review 27)
 # Every sentence outside Tables 6 and 7 that calls something pre-specified (or written, fixed or designed before
