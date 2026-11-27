@@ -260,7 +260,11 @@ first = re.findall(r"\n(?:Wiener|Fog ablation|DANN|TENT)[^&]*&[^&]*&\s*([^&]*?)\
 _main4 = [o.split()[0].rstrip(":.") for o in first]
 _count_ok = len(first) == 4 and _main4.count("Failed") == 2 and _main4.count("Held") == 1 and _main4.count("First") == 1
 word("appendix prereg count", "of these four, two failed, one was not\nmet in a first test that we record as inconclusive and was met in its repeat, and one\nheld", _count_ok)
-word("introduction: prereg count", "of the four main predictions, two\nfailed, one was not met in a first test that we record as inconclusive and was met in\nits repeat, and one held", _count_ok)
+# (review 30) the introduction leaves the normalization direction open; Section 5.4 states where layer normalization acts
+word("introduction: ImageNet layer normalization acts per token, untested", "These models normalize each\ntoken or position across channels, unlike the single-group variant that shrinks the gap on\nCIFAR-10; why they show the larger gap was not tested",
+     "acts per token (or position) across channels" in BODY and "Neither was tested." in BODY)
+# (review 30) the introduction no longer counts the outcomes ("introduction: prereg count" re-pointed); Appendix A does
+word("introduction: prereg count", "that appendix reports every outcome, including the predictions that failed", _count_ok)
 word("main predictions starred", "A star marks the prediction each document named as its main one",
      "Main prediction" in src("PREREG_v5_dann_lambda.md") and "Main prediction" in src("PREREG_v6_tent_hyperparams.md")
      and "If 1 and 2 both hold" in src("PREREG_v4_fog_ablation.md"), cls="design")
@@ -390,8 +394,8 @@ word("discussion: the artifact did not appear on CIFAR-10-C", "On CIFAR-10-C,\nr
 word("most depends on BN, does not need zero padding", "Replacing batch normalization shrinks most of the gap, and retraining with reflect\npadding does not",
      sum(_V1[k]["positive"] for k in _outer3) >= 2 and _npos["fjgn"] <= 1 and _npos["fjln"] <= 1
      and mean([_V1[k]["d_raw_mean"] for k in _outer2]) > 0.9 * mean([_V0[k]["d_raw_mean"] for k in _outer2]))
-word("narrowed after the mixed outcome", "The outcome was mixed, and we narrowed the main claim to models with batch\nnormalization and no per-image standardization after seeing it", (_npos["fjgn"], _npos["fjln"]) == (0, 1))
-word("the rule's branches as in the analysis script", "specific to batch normalization if neither variant passed at any outer pair, not\nspecific if both passed at two, and mixed otherwise",
+word("narrowed after the mixed outcome", "calls the outcome mixed (Table~\\ref{tab:rules}), and after seeing it we narrowed the main claim to models\nwith batch normalization and no per-image standardization", (_npos["fjgn"], _npos["fjln"]) == (0, 1))
+word("the rule's branches as in the analysis script", "The rule: specific to batch normalization if neither variant passed at any outer pair, not specific if both passed at two or more, and mixed otherwise",
      "n2 >= 2 and n3 >= 2" in src("oct10/analyze_variants.py") and "n2 == 0 and n3 == 0" in src("oct10/analyze_variants.py"), cls="design")
 check("V1 within run-to-run of V0", "within $@$ of the zero-padded model's", max(abs(_V1[k]["d_raw_mean"] - _V0[k]["d_raw_mean"]) for k in _outer2), rnd="up")
 _V1V0 = max(abs(_V1[k]["d_raw_mean"] - _V0[k]["d_raw_mean"]) for k in _outer2)
@@ -560,14 +564,14 @@ _ADAM_SCRIPTS = _MAIN_SCRIPTS
 _ADAM_LR = (const(_ADAM_SCRIPTS[0], r"^TENT_LR = ([\de.-]+)")
             if len({const(p_, r"^TENT_LR = ([\de.-]+)") for p_ in _ADAM_SCRIPTS}) == 1
             and all("torch.optim.Adam(params, lr=TENT_LR)" in src(p_) for p_ in _ADAM_SCRIPTS) else -1)
-check_pow("TENT lr (main run, Adam)", "In our \\emph{main run} (all four families, three seeds) TENT uses\nAdam at learning rate $@$", _ADAM_LR, cls="design")
+check_pow("TENT lr (main run, Adam)", "In our \\emph{main run} (all four families, three seeds; Table~\\ref{tab:runs} lists the\nmain CIFAR-10 training runs) TENT uses\nAdam at learning rate $@$", _ADAM_LR, cls="design")
 # (review 26) the third training, named once: the v2fix run, TENT at SGD, no BN-adapt arm
 word("the earlier run: TENT at SGD, a third training", "An \\emph{earlier\nrun}, with TENT also at SGD, serves only as a third training",
      all(os.path.exists(os.path.join(ROOT, f"kaggle_cifar10_c/output_seed{s}_v2fix")) for s in (1, 2, 3))
      and "kaggle_cifar10_c/output_seed{s}_v2fix" in src("paper/facts.py")
      and "err_bnadapt" not in load("kaggle_cifar10_c/output_seed1_v2fix/cifar10_c_results_seed1_v2fix.jsonl")[0]
      and "momentum=0.9" in src("kaggle_cifar10_c/cifar10_c_kaggle.py"), cls="design")
-word("main run: the files behind it", "In our \\emph{main run} (all four families, three seeds) TENT uses",
+word("main run: the files behind it", "In our \\emph{main run} (all four families, three seeds; Table~\\ref{tab:runs} lists the\nmain CIFAR-10 training runs) TENT uses",
      F("main_files") == sorted(os.path.relpath(p_, ROOT) for p_ in glob.glob(os.path.join(ROOT, "oct3/adam-main-s[0-9]/output/cifar10_c_results_adam_main_seed*.jsonl")))
      + [f"kaggle_tent_fixed_s{s}/output/cifar10_c_results_tentfixed_seed{s}.jsonl" for s in (1, 2, 3)]
      and len(F("main_files")) == 6 and all(src(p_) for p_ in F("main_files"))
@@ -638,15 +642,15 @@ check("blur pair frozen", "Section~\\ref{sec:setup}) to nearly the same error, $
 check("blur pair BN", "(BN-adapt) removes $@$ of the error under deterministic blur and $@$\nunder heat-equation blur",
       F("gauss_blur_t2_bn_removes"), F("blur_heat_t2_bn_removes"))
 bps = F("blur_ratio_bn_per_seed")
-check("blur pair ratio", "a $@$-fold ratio in three-seed means (between $@$ and\n$@$ in individual seeds; $@$ in the SGD run)",
-      F("blur_ratio_bn"), min(bps.values()), max(bps.values()), F("sgd_blur_ratio_bn"))
-word("blur pair: found in the SGD run, repeated in the main run", "(a comparison found in the SGD run and repeated in the main run with every arm retrained)",
+check("blur pair ratio", "a $@$-fold ratio in three-seed means (between $@$ and\n$@$ in individual seeds)",
+      F("blur_ratio_bn"), min(bps.values()), max(bps.values()))
+word("blur pair: found in the SGD run, repeated in the main run", "The blur pair was first found here and repeated in the main run",
      F("sgd_blur_ratio_bn") > 2 and F("blur_ratio_bn") > 2 and all(
          F(f"{fam}_t2_{k}") != F(f"sgd_{fam}_t2_{k}") for fam in ("gauss_blur", "blur_heat") for k in ("oracle", "frozen", "bn_removes")))
 _gd = F("gauss_blur_t2_frozen") - F("gauss_blur_t2_oracle")
 _gh = F("blur_heat_t2_frozen") - F("blur_heat_t2_oracle")
 _fd, _fh = F("gauss_blur_t2_bn_removes") / _gd, F("blur_heat_t2_bn_removes") / _gh
-word("contribution: the ratio is the product of the two factors", "Measured against the oracle, the $7.2$ is a",
+word("contribution: the ratio is the product of the two factors", "measured against the oracle, the avoidable gap itself is",
      math.isclose(_gd / _gh * _fd / _fh, F("blur_ratio_bn"), rel_tol=1e-9))
 check("discussion: tightness of BN-adapt's lower bound", "its oracle-measured tightness (the recovered fraction)\ndiffered $@$-fold between our blurs", _fd / _fh)
 word("discussion: zero padding opened a gap", "with zero padding BN-adapt itself opened a\ngap between matched members",
@@ -657,7 +661,7 @@ check("abstract: blur ratio", "statistics removes $@$ times as much error under 
 check("abstract: blur factor split", "the noise-free blur's gap is $@$ times larger", _gd / _gh)
 word("abstract: only part of the factor lies in the oracle gap", "the noise-free blur's gap is $2.3$ times larger",
      1 < _gd / _gh < F("blur_ratio_bn"))
-check("contribution: blur factor split", "the $@$ is a\n$@$-fold larger avoidable gap times a $@$-fold larger\nfraction of that gap recovered", F("blur_ratio_bn"), _gd / _gh, _fd / _fh)
+check("contribution: blur factor split", "the avoidable gap itself is\n$@$ times larger under deterministic blur", _gd / _gh)
 check("conclusion: blur factor split", "and a $@$-fold one in\noracle-measured avoidable error", _gd / _gh)
 check("blur pair left after BN", "after BN-adapt, $@$ and $@$ remain above the\nrespective oracles",
       _gd - F("gauss_blur_t2_bn_removes"), _gh - F("blur_heat_t2_bn_removes"))
@@ -753,8 +757,8 @@ check("fog-noise mean/max", "differ\nby $@$ on average in three-seed means (over
 word("fog-noise mean over all five rows", "(over all five rows, $t = 0$ included)", len([t for t in eq if "diff" in eq[t] and eq[t]["diff"] is not None]) == 5 and "0.0" in eq)
 word("fog-noise max at t=0.1", "at most $0.0119$ (fog $t = 0.1$)", float(argmax_t) == 0.1)
 # (review 26) the run-to-run change is the largest over all noise and fog severities, main run against SGD run
-check("fog-noise against run-to-run change", "slightly more than the largest change of a noise or\nfog oracle's three-seed mean between the main and the SGD run ($@$, over all\ntheir severities; in the SGD run the two families differ by $@$ on average and at\nmost $@$)",
-      F("oracle_mean_cross_run_max_noise_fog"), F("sgd_fog_noise_mean_absdiff"), F("sgd_fog_noise_max_absdiff"))
+check("fog-noise against run-to-run change", "slightly more than the largest change of a noise or\nfog oracle's three-seed mean between the main and the SGD run ($@$, over all\ntheir severities)",
+      F("oracle_mean_cross_run_max_noise_fog"))
 word("fog-noise: slightly more than run-to-run", "slightly more than the largest change of a noise or",
      1 < F("fog_noise_max_absdiff") / F("oracle_mean_cross_run_max_noise_fog") < 1.25
      and "for (f, t) in R if f in (\"gauss_noise\", \"fog_beer_lambert\"))" in src("paper/facts.py"))
@@ -772,13 +776,13 @@ word("introduction: cross-family alone certifies little beyond chance", "cross-f
 diffuse_dev = max(abs(abl[k]["oracle"] - abl[k]["noise_oracle"]) for k in abl if k.startswith("fog_diffuse") and "noise_oracle" in abl[k])
 drift_devs = [abl[k]["oracle"] - abl[k]["noise_oracle"] for k in abl
               if k.startswith("fog_drift") and "noise_oracle" in abl[k] and not k.endswith("@0.0")]
-check("ablation vs noise", "agreement within $@$ for the diffusion-dominated regime, but the\ndrift-dominated regime's oracle sits $@$ to $@$ above its noise\nequivalent",
+check("ablation vs noise", "diffusion-dominated regime's oracle agrees within $@$ and the drift-dominated regime's\nsits $@$ to $@$ above",
       diffuse_dev, min(drift_devs), max(drift_devs), rnd=["up", None, None])
 _dd_m = max(abs(abl[k]["oracle"] - abl[k]["noise_oracle_main"]) for k in abl if k.startswith("fog_diffuse") and "noise_oracle_main" in abl[k])
 _dr_m = [abl[k]["oracle"] - abl[k]["noise_oracle_main"] for k in abl
          if k.startswith("fog_drift") and "noise_oracle_main" in abl[k] and not k.endswith("@0.0")]
-check("ablation vs the main run's noise oracle", "the main run's noise\noracle gives $@$ and $@$ to $@$)", _dd_m, min(_dr_m), max(_dr_m), rnd=["up", None, None])
-word("ablation: same reading with either noise oracle", "Table~\\ref{tab:ablation} was built with the SGD run",
+check("ablation vs the main run's noise oracle", "(with the main run's noise oracle, $@$ and $@$ to $@$)", _dd_m, min(_dr_m), max(_dr_m), rnd=["up", None, None])
+word("ablation: same reading with either noise oracle", "The ``noise-equivalent oracle'' is the SGD run's noise oracle at the same Bayes risk",
      min(_dr_m) > 0 and min(drift_devs) > 0 and _dd_m < 0.02 and diffuse_dev < 0.02
      and 'row["noise_oracle"] = noise_interp("err_oracle", tn, R_SGD)' in src("paper/facts.py"))
 nt_grid = sorted(t for f, t in R_M if f == "gauss_noise")
@@ -871,9 +875,6 @@ word("monotonicity: control means rise", "the control oracle's three-seed means 
 _ctl_held = [t for t in ctl_ts if t >= 0.25]
 _left = _gd - F("gauss_blur_t2_bn_removes")
 _left_sgd = F("sgd_gauss_blur_t2_frozen") - F("sgd_gauss_blur_t2_oracle") - F("sgd_gauss_blur_t2_bn_removes")
-check("control slack against what BN-adapt leaves, SGD run", "about half of the $@$ in the SGD run)", _left_sgd)
-word("control slack: about half in the SGD run", "about half of the",
-     all(0.4 < x / _left_sgd < 0.65 for x in F("sgd_control_slack_t2_joint") + [F("sgd_control_slack_t2")]))
 check("control slack against what BN-adapt leaves", "about a third of the $@$ that BN-adapt leaves above the\noracle at $t = 2$", _left)
 word("control slack is about a third of it", "about a third of the",
      all(0.25 < x / _left < 0.42 for x in F("control_slack_t2_joint") + [F("control_slack_t2")]))
@@ -888,10 +889,8 @@ word("control witness: a fixed classifier of the same stored data", "The 200-epo
      and F("blur_oracle_full_epochs") == [const("kaggle_oct27_runner/runner.py", r"^FULL_EPOCHS = (\d+)")]
      and "_z6 * _se(_w200[s_])" in src("paper/facts.py"), cls="design")
 word("control witness: Bonferroni over six errors", "(margins corrected\njointly over the six errors;", "_z6 = _norm.ppf(1 - 0.05 / 6)" in src("paper/facts.py"), cls="design")
-check("control witness: larger against the SGD run's oracle", "Against the SGD run's oracle the same\nbound is larger ($@$ to $@$)",
-      min(F("sgd_control_witness200")["cert"]), max(F("sgd_control_witness200")["cert"]), rnd="down")
-word("control witness: the main run's bound is the smaller", "Against the SGD run's oracle the same\nbound is larger",
-     min(F("sgd_control_witness200")["cert"]) > max(F("control_witness200")["cert"]))
+# (review 30) "control witness: the main run's bound is the smaller" removed with the Limitations parenthesis
+# ("0.107 against the SGD run's oracle"), whose source sentence in Section 5.3 had left earlier in this round
 check("control witness: heat", "oracle is no better than the main run's 15-epoch one\n($@$ against $@$) and certifies nothing",
       F("blur_joint_full", "oracle_heat"), F("blur_heat_t2_oracle"))
 word("control witness: heat certifies nothing", "and certifies nothing", F("heat_oracle_200_minus_15") > 0 and max(F("heat_witness200_cert")) < 0)
@@ -979,7 +978,7 @@ word("sweep steps one or four", "one or four steps per\nbatch)", {re.search(r"_s
 word("sweep: best configuration per family", "the best configuration in each family, SGD at $10^{-2}$ (four\nsteps per batch under noise and blur, one under fog)",
      {f_: sw[f_]["best_cfg"] for f_ in sw} == {"gauss_noise": "tent_lr0.01_s4_sgd", "gauss_blur": "tent_lr0.01_s4_sgd", "fog_beer_lambert": "tent_lr0.01_s1_sgd"})
 check_pow("sweep: best lr", "the best configuration in each family, SGD at $@$ (four", 0.01, cls="design")
-word("sweep: single seed, held-out average", "In the sweep's single seed, averaged over\nheld-out severities",
+word("sweep: single seed, held-out average", "in the sweep's single seed, averaged over\nheld-out severities",
      len({r["seed"] for r in SW}) == 1)
 check("sweep best gaps", "beats BN-adapt by $@$\nunder noise, $@$ under deterministic blur and $@$ under fog",
       sw["gauss_noise"]["gap_best"], sw["gauss_blur"]["gap_best"], sw["fog_beer_lambert"]["gap_best"])
@@ -988,13 +987,13 @@ check("adam gaps", "TENT beats BN-adapt under noise by $@$,\n$@$ and $@$ at $t =
       F("fixed", "0.05", "bn_minus_tent"), F("fixed", "0.1", "bn_minus_tent"), F("fixed", "0.2", "bn_minus_tent"))
 word("adam indistinguishable at 0.02", "ties at $t = 0.02$", abs(F("fixed", "0.02", "bn_minus_tent")) < 0.002)
 # Section 5.6, a summary of Appendices G and H since round 20
-check("5.6 summary: sweep", "the best setting of a\npre-specified sweep beat it by $@$ under noise (one seed), where none was predicted to\nbeat it by more than $@$",
-      sw["gauss_noise"]["gap_best"], 0.01 if "by more than 0.01" in src("PREREG_v6_tent_hyperparams.md") else -1)
-word("5.6 summary: the best is SGD under noise and the claim withdrawn", "so we withdrew the claim that entropy minimization\nadds nothing, as the test document required",
+check("5.6 summary: sweep", "A pre-specified sweep predicted that no\nsetting would beat BN-adapt by more than $@$; the best beat it by $@$ under noise\n(one seed)",
+      0.01 if "by more than 0.01" in src("PREREG_v6_tent_hyperparams.md") else -1, sw["gauss_noise"]["gap_best"])
+word("5.6 summary: the best is SGD under noise and the claim withdrawn", "so we withdrew the claim that entropy minimization adds nothing",
      len({r["seed"] for r in SW}) == 1 and sw["gauss_noise"]["gap_best"] > 0.01 and max(sw[f_]["gap_best"] for f_ in sw) == sw["gauss_noise"]["gap_best"])
 word("5.6 summary: DANN's verdict rests on a yardstick set after the runs", "(against a run-to-run yardstick set after the runs;\nAppendix~\\ref{app:dann})",
      "(set after the\nruns; below)" in BODY or bool(re.search(r"our yardstick \(set after the\s+runs; below\)", BODY)))
-check_pow("5.6 summary: Adam lr", "with Adam at $@$, TENT beats it", _ADAM_LR, cls="design")
+check_pow("5.6 summary: Adam lr", "With Adam at\n$@$, TENT beats it", _ADAM_LR, cls="design")
 check("5.6 summary: Adam under noise", "TENT beats it by up to $@$ (Appendix",
       max(F("fixed", t, "bn_minus_tent") for t in ("0.02", "0.05", "0.1", "0.2")), rnd="up")
 
@@ -1011,16 +1010,18 @@ check("DANN worse", "(against SGD TENT: worse at six, by $@$ to $@$, and within 
 word("six of twelve, rest within, all fog among them", "worse at six, by",
      F("dann_resolved_all") == 6 and F("dann_resolved_all_worse") == 6
      and all(f"fog_beer_lambert@{t}" in F("dann_unresolved_all_keys") for t in (0.5, 1.0, 2.0, 4.0)))
-word("heat within yardstick", "DANN and TENT\nstay within the yardstick at every held-out severity, with TENT at SGD",
+word("heat within yardstick", "DANN and TENT, at SGD or with Adam,\nstay within the yardstick at every held-out severity (below)",
      F("dann_heat_within_yardstick"))
-word("heat: DANN behind SGD TENT at t=2", "and behind at $t = 2$) or Adam", all(v > 0 for v in F("dann_heat_t2").values())
+word("heat: DANN behind SGD TENT at t=2", "and behind at $t = 2$, and\nbehind Adam TENT", all(v > 0 for v in F("dann_heat_t2").values())
      and max(-v for tag in F("dann_heat_vs_tent") for t, v in F("dann_heat_vs_tent")[tag].items() if float(t) <= 1) == F("dann_heat_ahead_max"))
-check("heat DANN vs SGD and Adam TENT", "(DANN ahead\nby at most $@$ at $t \\le 1$ and behind at $t = 2$) or Adam (DANN behind by\n$@$ to $@$)",
-      F("dann_heat_ahead_max"), min(_dha.values()), max(_dha.values()), rnd=["up", None, None])
+# (review 30) the heat-equation comparison is stated once, in "The yardstick"; its maximum ahead (0.0182) is the
+# largest of the per-t values that "app G" checks there
+check("heat DANN vs SGD and Adam TENT", "behind Adam TENT at every held-out severity, by $@$ to $@$, all within the yardstick",
+      min(_dha.values()), max(_dha.values()))
 word("5.6 summary: DANN no measurable edge", "DANN, which sees unlabelled target images, gives no measurable edge over TENT in our\n15-epoch protocol",
      F("dann_resolved_all") == F("dann_resolved_all_worse") and F("dann_heat_within_yardstick")
      and F("dann_main_resolved") == F("dann_main_resolved_worse"))
-word("behind Adam TENT at every held-out severity", "behind Adam TENT at every held-out severity, all within the yardstick", len(_dha) == 4 and min(_dha.values()) > 0)
+word("behind Adam TENT at every held-out severity", "behind Adam TENT at every held-out severity, by", len(_dha) == 4 and min(_dha.values()) > 0)
 check("app G: TENT cross-run", "TENT's three-seed mean differs between the first two\nby up to $@$ at held-out severities", F("tent_cross_run_max"), rnd="up")
 check("app G: SGD tracks BN", "tracks to within $@$", F("sgd_bn_tent_eata_spread_max"), rnd="up")
 check("app G: BN cross-run", "differs between the SGD run and the main run by up to $@$, in the control at\n$t = 2$", F("bn_cross_run_max"), rnd="up")
@@ -1133,8 +1134,8 @@ check_pow("sweep SGD larger step lr", "and SGD at $@$ reaches", 0.01, cls="desig
 check("sweep adam vs sgd", "moves TENT from\n$@$ to $@$ ahead of BN-adapt under noise", sw["gauss_noise"]["gap_ours"], sw["gauss_noise"]["gap_adam"])
 check_pow("sweep lr 0.1", "that $@$ would be unstable", 0.1, cls="design")
 word("eleven of twelve", "eleven of the twelve $10^{-1}$\ncases are worse than BN-adapt", lr01_worse == 11 and len(lr01) * 3 == 12)
-check("Adam rerun: other families", "beats it by $@$ to $@$ at six of the twelve\nheld-out severities of the other families", min(_bt[k] for k in _named), max(_bt[k] for k in _named))
-word("Adam rerun: six of twelve", "at six of the twelve\nheld-out severities of the other families", len(_bt) == 12 and len(_named) == 6 and min(_bt[k] for k in _named) > 0.01)
+# (review 30) "Adam rerun: other families" and "Adam rerun: six of twelve" removed with their summary clause; the
+# six severities are each stated in "The other three families follow noise" (checked below)
 # round 21: "lr 0.1 worse than BN-adapt" and "lr 0.1 (main text)" left with the repeated sentence in
 # Appendix G; the same count is checked by "eleven of twelve" below and "prereg 11 of 12" above
 lr01_gaps = []
@@ -1288,7 +1289,7 @@ word("floor contributes little", "At $t \\ge 1$ the floor has little effect",
 check("reflect vs periodic small t", "than the periodic one\n($@$ against $@$ at $t = 0.5$)", _main_ctl[0.5], _B["blurfft_s0_a0@0.5"]["bn_removes"][0])
 word("reflect leaves more at t<=0.5", "At $t \\le 0.5$, however, the reflect-padded\nblur leaves more", all(_main_ctl[t] > _B[f"blurfft_s0_a0@{t}"]["bn_removes"][0] for t in (0.25, 0.5)))
 
-word("joint model added after earlier results, rules before their runs", "The joint model and its\n200-epoch run were added after the separate-model and 15-epoch joint results; each rule, and the choice of the\n200-epoch run as the main result, was fixed before its run",
+word("joint model added after earlier results, rules before their runs", "The joint model was added\nafter the separate-model results and its 200-epoch run after the 15-epoch one; each rule, including the choice of the\n200-epoch run as the main result, was fixed before its run",
      bool(re.search(r"Joint model, 200 epochs[^\n]*& Before its run, after the 15-epoch joint results", BODY)), cls="design")
 # =========================================================================== matched fog pairs (3 October runs)
 _fj = sorted(F("fj_pairs"), key=lambda r: r["v"])
@@ -1365,8 +1366,8 @@ design("limitations full budget", "single-model blur pair used @ epochs", const(
 _ff = sorted(F("fjf_pairs"), key=lambda r: r["v"])
 _head = [r["d_raw_mean"] for r in _ff if r["v"] > 0.15]
 _wl2 = F("wiener_lfl")["2.0"]["cert_slack"]
-check("limitations: slack ranges", "certified lower bounds for stored data, up to\n$@$ per certificate in fog and noise, $@$ for the reflect-padded blur ($@$ against the SGD\nrun's oracle) and $@$ for the periodic one", F("cert_all_max"),
-      max(F("control_witness200")["cert"]), max(F("sgd_control_witness200")["cert"]), max(WL["2.0"]["cert_slack_joint"]), rnd="down")
+check("limitations: slack ranges", "certified lower bounds for stored data, up to\n$@$ per certificate in fog and noise, $@$ for the reflect-padded blur and $@$ for the periodic one", F("cert_all_max"),
+      max(F("control_witness200")["cert"]), max(WL["2.0"]["cert_slack_joint"]), rnd="down")
 # (final audit) the fog and noise bound is the same in both runs
 word("limitations: fog and noise bound holds in both runs", "per certificate in fog and noise",
      abs(F("cert_all_max") - F("sgd_cert_all_max")) < 5e-4)
@@ -1676,7 +1677,7 @@ word("ImageNet: BN-adapt raises an informative gap, both from the rerun", "its\n
      and math.isclose(F("imnet_r2_v2_089", "frozen"), [p["gap"] for p in _IMR["resnet50_v2"]["pairs"] if p["v"] == 0.089][0]))
 # round 20: "ImageNet: no oracle, models never saw fog" left Section 5.7 for page length; the
 # Limitations sentence (checked below) states both
-word("ImageNet: BN-adapt from the shuffled rerun", "With shuffled batches it shrinks the gaps",
+word("ImageNet: BN-adapt from the shuffled rerun", "With shuffled batches BN-adapt shrinks the gaps",
      "randperm" in _im_src and set(_IMR) == set(_IMBN))
 # abstract, contributions, Section 5.4, discussion, limitations, conclusion
 # (final audit) the abstract's one clause follows the outcome class (rules/2026-10-21: "The abstract gets only one
@@ -1687,7 +1688,7 @@ for _lab, _t in (("abstract", "classifiers with batch or layer normalization, ne
                  ("contributions", "Six classifiers, never trained on fog,\nshow the gap with batch or layer normalization, larger with layer normalization at\nequivalent noise variance $v \\ge 0.021$"),
                  ("conclusion", "six pretrained ImageNet classifiers with batch or\nlayer normalization err more at"),
                  ("discussion", "The fog gap also appears in all six pretrained ImageNet classifiers we tested"),
-                 ("Section 5.4", "test on pretrained ImageNet models, never trained on fog, partly widened it again:\nthere the gap appears with batch or layer normalization")):
+                 ("Section 5.4", "never trained on fog, partly widen it again: there the gap appears with\nbatch or layer normalization")):
     word(f"ImageNet in the {_lab}", _t, _never_fog and _im_all_show
          and min(_g42[m_] for m_ in _IMLN) > max(_g42[m_] for m_ in _IMBN) and F("imnet_ln_above_bn_from") == 0.021
          and sum(_ninf[m_] - _npi[m_] for m_ in _IMF) == 1)
@@ -1715,7 +1716,7 @@ word("limitations: clean pretraining, no ImageNet oracle", "We used only clean-p
 # (review 27) the batch order, a lesson for BN-adapt in Section 5.7 (the log item moved to CHANGELOG.md)
 design("batch order: batch and classes", "so that each batch of $@$ held $@$ classes",
        const(_IMS, r"^BATCH = (\d+)"), const(_IMS, r"^BATCH = (\d+)") / const(_IMS, r"^PER_CLASS = (\d+)"))
-check("batch order: BN-adapt clean errors, class order and shuffled", "its clean error was $@$ for\nEfficientNet-B0 and $@$ and $@$ for ResNet-50 V1 and V2, against $@$, $@$\nand $@$ with the images shuffled once",
+check("batch order: BN-adapt clean errors, class order and shuffled", "the clean error under BN-adapt was $@$ for\nEfficientNet-B0 and $@$ and $@$ for ResNet-50 V1 and V2, against $@$, $@$\nand $@$ with the images shuffled once",
       *[_IMF[m_]["clean_bnadapt"] for m_ in ("efficientnet_b0", "resnet50_v1", "resnet50_v2")],
       *[_IMR[m_]["clean_bnadapt"] for m_ in ("efficientnet_b0", "resnet50_v1", "resnet50_v2")])
 _swin = src("oct21/imnet-fog-swin-t/imnet_fog.py")
@@ -1738,7 +1739,7 @@ word("rules: ImageNet, one negative gap", "failed, all $3$ do so. One verified n
 word("rules: ImageNet, outcome class named", "One verified negative gap. Outcome: transfers, not specific to batch normalization",
      F("imnet_outcome") == "transfers at scale, not specific to batch normalization")
 # A11: the time column of the ImageNet row, and "the known L_t^{-1}" of Section 5.7
-word("rules: ImageNet rule written before the runs", "Pretrained ImageNet models (Sec.~\\ref{sec:scale}) & Before the runs &",
+word("rules: ImageNet rule written before the runs", "Pretrained ImageNet models (Sec.~\\ref{sec:imnet}) & Before the runs &",
      "Status: APPROVED by the user on 21 October 2026" in src("rules/2026-10-21_imagenet_and_single_blur.md"), cls="design")
 word("ImageNet: the inverse map is the known one", "Mapped back by the known $L_t^{-1}$, the drift member",
      all(x in _im_src for x in ("def fog_t_for_v", "err_inv")), cls="design")
@@ -1774,11 +1775,11 @@ design("single-model blur: training points", "on $t = @$ and $@$ of both blurs\n
 word("single-model blur: five equal parts", "(a fifth of the images each)",
      'grid = [("gauss_blur", 0.0)] + [(fam, t) for fam in BLUR_JOINT_FAMILIES for t in BLUR_GRID["train_ts"] if t > 0]' in _bjsrc
      and "n_per = N_TRAIN_IMG // len(grid)" in _bjsrc and "epochs=EPOCHS)" in _bjsrc, cls="design")
-check("contributions: the reruns' oracle-measured split", "(an avoidable-gap factor of $@$ and $@$ in the\nreruns;", _bj["gap_ratio"], _bjf["gap_ratio"])
-check("contributions: single-model blur", "confirmed by\npre-specified single-model reruns ($@$ at 15 epochs and $@$ with the standard\n200-epoch recipe)", _bj["ratio_of_means"], _bjf["ratio_of_means"])
+# (review 30) "contributions: the reruns' oracle-measured split" and "contributions: single-model blur" removed with
+# their clauses; the reruns' ratios and factors are stated and checked in Section 5.2 and the conclusion
 check("conclusion: single-model blur", "a $7.2$-fold difference (confirmed by pre-specified\nsingle-model reruns, $@$ at 15 epochs and $@$ at 200)", _bj["ratio_of_means"], _bjf["ratio_of_means"])
 _ep15, _ep200 = const(_O27, r"^EPOCHS = (\d+)"), const(_O27, r"^FULL_EPOCHS = (\d+)")
-design("contributions: rerun epochs", "($7.4$ at @ epochs and $12.4$ with the standard\n@-epoch recipe)", _ep15, _ep200)
+# (review 30) "contributions: rerun epochs" removed with the contribution's rerun clause
 design("conclusion: rerun epochs", "$7.4$ at @ epochs and $12.4$ at @) in the error", _ep15, _ep200)
 word("contributions and conclusion: the reruns confirmed the ratio", "single-model reruns",
      _bj["outcome"] == _bjf["outcome"] == "replicates" and _bj["epochs"] == [_ep15] and _bjf["epochs"] == [_ep200])
@@ -1792,14 +1793,14 @@ word("200-epoch blur rerun: recipe, rule and identity", "A second rerun with the
      and 'BLUR_JOINT_JOBS = ("blur_joint", "blur_joint_ps15", "blur_joint_full")' in src(_O27)
      and "PER_SAMPLE_AUG = FULL_BUDGET or" in src(_O27), cls="design")
 # (review 26) the recipe's effect on the oracle's and BN-adapt's own errors, against the 15-epoch single-model rerun
-check("200-epoch blur rerun: what the longer recipe changes", "lowers the deterministic-blur oracle's error from $@$ to $@$ and\nBN-adapt's own error there from $@$ to $@$, but neither under heat-equation\nblur ($@$ to $@$ and $@$ to $@$)",
-      _bj["oracle_det"], _bjf["oracle_det"], _bj["bn_err_det"], _bjf["bn_err_det"],
-      _bj["oracle_heat"], _bjf["oracle_heat"], _bj["bn_err_heat"], _bjf["bn_err_heat"])
+# (review 30) BN-adapt's own errors left the sentence (frozen error minus error removed, both in Table blur-budget)
+check("200-epoch blur rerun: what the longer recipe changes", "lowers the deterministic-blur oracle's\nerror from the per-batch 15-epoch rerun's $@$ to $@$ but not the heat-equation blur oracle's ($@$ to\n$@$)",
+      _bj["oracle_det"], _bjf["oracle_det"], _bj["oracle_heat"], _bjf["oracle_heat"])
 _longer = (_bjf["oracle_det"] < _bj["oracle_det"] and _bjf["bn_err_det"] < _bj["bn_err_det"]
            and _bjf["oracle_heat"] >= _bj["oracle_heat"] and _bjf["bn_err_heat"] >= _bj["bn_err_heat"])
-word("200-epoch: against the 15-epoch single-model rerun", "Against the 15-epoch single-model rerun, the longer\nrecipe lowers",
+word("200-epoch: against the 15-epoch single-model rerun", "The longer recipe lowers the deterministic-blur oracle's",
      _longer and _bj["epochs"] == [_ep15] and _bjf["epochs"] == [_ep200])
-word("200-epoch: no slack exposed under heat, not shown tight", "where the longer recipe exposes no\noracle slack; since an oracle bounds the Bayes risk only from above, this does not\nshow that it is tight there", _longer)
+word("200-epoch: no slack exposed under heat, not shown tight", "since an oracle bounds the Bayes risk only from above, this does not show\nthat the latter is tight", _longer)
 # the per-sample augmentation rerun (footnote in Section 4.3)
 check("footnote: per-sample augmentation", "gives a blur ratio\nof $@$, against $@$ per batch", _bjp["ratio_of_means"], _bj["ratio_of_means"])
 word("footnote: per-sample augmentation is the only change", "A 15-epoch rerun of the\nsingle-model blur pair (Section~\\ref{sec:cifar}) whose only change is per-sample augmentation",
@@ -1925,6 +1926,9 @@ word("abstract: alike at mild severity, almost unrelated at the highest severity
 _ims = src(_IMS)
 design("ImageNet: centre crop", "Fog is applied to the $@\\times@$ centre\ncrop", 224 if "T.CenterCrop(224)" in _ims else -1, 224 if "T.CenterCrop(224)" in _ims else -1)
 design("ImageNet: haze point", "with haze point $A = @$, so Proposition", const(_IMS, r"^A = ([\d.]+)"))
+# (review 30) "as stored": the models run under float16 autocast (part of each classifier)
+word("ImageNet: float16 autocast inside the classifier", "the models then run under \\texttt{float16} autocast",
+     "torch.autocast(device_type=DEVICE.type, dtype=torch.float16" in _ims, cls="design")
 word("ImageNet: Proposition 1 holds for the inputs as evaluated", "in $[0,1]$, before each model's normalization, unclipped and in \\texttt{float32}",
      ".float() / 255.0" in _ims and "x = A + (x - A) * beta + std * noise          # no clipping" in _ims
      and "x = (x01 - MEAN.to(x01.device)) / STD.to(x01.device)" in _ims and "clamp" not in _ims, cls="design")
@@ -1983,7 +1987,7 @@ word("introduction: the control's Bayes risk is flat before float32 rounding", "
 # =========================================================================== augmentation footnote (round 24)
 _aug = src("kaggle_oct3_runner/runner.py")
 _aug = _aug[_aug.index("def augment_batch"):_aug.index("def ", _aug.index("def augment_batch") + 10)]
-word("augmentation footnote: why one crop per batch", "A per-sample crop built from one slice per image fragmented GPU\nmemory and ended long runs with an out-of-memory error",
+word("augmentation footnote: why one crop per batch", "A per-sample crop built from one slice per image ran out of GPU\nmemory in long runs",
      "fragmentation" in _aug and "OOM" in _aug, cls="design")
 word("augmentation footnote: the 200-epoch runs crop per sample", "The 200-epoch runs use per-sample crops and flips, drawn in a single\nindexing operation",
      "if FULL_BUDGET:" in _aug and "per-sample crop and flip in one indexing operation" in _aug, cls="design")
@@ -2025,12 +2029,13 @@ def _table_rows(label):
     return "\n".join(l for l in BODY[a:b].split("\n") if "&" in l)
 _ruled = _table_rows("tab:rules") + "\n" + _table_rows("tab:prereg")
 _unruled = not re.search(r"factorial", _ruled, re.I) and not re.search(r"CIFAR-100[^\n]*blur|blur[^\n]*CIFAR-100", _ruled)
-word("blur pair: the original comparison has no rule", "(a comparison found in the SGD run and repeated",
+word("blur pair: the original comparison has no rule", "The blur pair was first found here",
      # the single-model rerun (21 October) was pre-specified; the original comparison was not
      not any("blur" in l.lower() and not l.startswith("Single-model blur pair") for l in _table_rows("tab:rules").split("\n"))
      and not any("blur" in l and "BN-adapt" in l for l in _table_rows("tab:prereg").split("\n")))
 # round 21: "TENT prediction threshold (main text)" merged into "sweep threshold" (Appendix G states it once)
-design("sweep prediction (Appendix G)", "The sweep's prediction, that no configuration would beat\nBN-adapt by more than $@$, failed", 0.01 if "by more than 0.01" in src("PREREG_v6_tent_hyperparams.md") else -1)
+# (review 30) the threshold is stated once in Appendix F ("sweep threshold"); the outcome sentence keeps the verdict
+word("sweep prediction (Appendix G)", "Some did, so the sweep's main prediction failed", sw["gauss_noise"]["gap_best"] > 0.01, cls="design")
 word("TENT main prediction failed (main text)", "failed, and we withdrew the claim",
      bool(re.search(r"TENT sweep[^\n]*No configuration beats BN-adapt[^\n]*& Failed", _table_rows("tab:prereg"))))
 # Adam (one step) against the sweep's best configuration, from the rows of Table 14
@@ -2059,10 +2064,10 @@ word("introduction: predictions and rules written before their runs", "The predi
 # (review 28) "introduction: two predictions failed" became "introduction: prereg count" (counted from Table 6)
 word("introduction: what is classical and what is new", "are classical;\nwhat is new here is to apply them along a corruption semigroup",
      "label{thm:certified}" in BODY and "hansen1974comparison" in BODY, cls="design")
-check_pow("Wiener: first test's narrower range", "A first, one-seed test used a narrower regularizer\nrange than the repeat's, $\\varepsilon$ from $10^{-4}$ to $@$", max(float(e) for e in WF[1.0]["err_wiener"]), cls="design")
-word("Wiener: first test at the edge, most modes attenuated", "the best value sat at its edge, where\nthe filter attenuates most modes",
+check_pow("Wiener: first test's narrower range", "the edge of a narrower range, $\\varepsilon$ from $10^{-4}$ to $@$", max(float(e) for e in WF[1.0]["err_wiener"]), cls="design")
+word("Wiener: first test at the edge, most modes attenuated", "its best regularizer sat at\nthe edge of a narrower range",
      WF[1.0]["best_eps"] == min(float(e) for e in WF[1.0]["err_wiener"]) and min(hs["1.0"], hs["2.0"]) > 0.5)
-word("Wiener: first recorded as failed, now inconclusive", "We first recorded the test as failed; because that oracle also\nused a padding operator different from the witness's periodic one, the two causes are\nnot separated, and we now record it as inconclusive",
+word("Wiener: first recorded as failed, now inconclusive", "on the reflect-padded blur rather than the witness's periodic one, so the two possible causes are not separated, and we record the test as\ninconclusive, having first recorded it as failed",
      "We first recorded the Wiener prediction as failed" in BODY
      and bool(re.search(r"Wiener[^\n]*&[^&]*&\s*First test: not met at either; inconclusive", _table_rows("tab:prereg"))))
 # "abstract: the CIFAR-10 blur comparison is exploratory" is now part of "abstract: confirmed by pre-specified single-model
@@ -2104,6 +2109,24 @@ word("Tiny-ImageNet: direction only", "so this replicates only the direction.",
      all(r["seeds"] == [1] for r in _tin) and all(r["d_raw_mean"] > 0 for r in _tin[:2]))
 word("CIFAR-10-C: the explanation is untested", "One untested explanation is that CIFAR-10-C's contrast\ncorruption", set(F("bench_verdict").values()) == {"rejected"})
 word("slack certified for the data as stored", "certified lower bounds for stored data", WL["2.0"]["f32_cost"] > 0 and min(WL["2.0"]["cert_slack_joint"]) > 0)
+# =========================================================================== (review 30) the run table and the oracle-free checks
+_E15 = [const(f, r"^EPOCHS = (\d+)") for f in (BN_SCRIPT, "kaggle_cifar10_c/cifar10_c_kaggle.py", "kaggle_tent_fixed/tent_fixed_kaggle.py",
+                                               "kaggle_oct3_runner/runner.py", ABL_SCRIPT)]
+design("runs: main run epochs", "TENT and EATA with Adam & @ &", const("kaggle_oct3_runner/runner.py", r"^EPOCHS = (\d+)"))
+word("runs: SGD and earlier runs at the same budget", "repeated in the main run & 15 &", len(set(_E15)) == 1 and _E15[0] == 15, cls="design")
+word("runs: earlier run at the same budget", "TENT and EATA with SGD & 15 & Appendix", len(set(_E15)) == 1 and _E15[0] == 15, cls="design")
+design("runs: fog ablation epochs", "each on its own severity grid, and their oracles & @ &", const(ABL_SCRIPT, r"^EPOCHS = (\d+)"))
+design("runs: separate matched models epochs", "over ranges matched in $v$, and their oracles & @ &", const("kaggle_oct3_runner/runner.py", r"^EPOCHS = (\d+)"))
+design("runs: joint model epochs", "variants at @ epochs only & @, @ &", const("kaggle_oct3_runner/runner.py", r"^FULL_EPOCHS = (\d+)"),
+       const("kaggle_oct3_runner/runner.py", r"^EPOCHS = (\d+)"), const("kaggle_oct3_runner/runner.py", r"^FULL_EPOCHS = (\d+)"))
+design("runs: single-model blur epochs", "clean images and both blurs, and oracles & @, @ &", const(_O27, r"^EPOCHS = (\d+)"), const(_O27, r"^FULL_EPOCHS = (\d+)"))
+word("discussion: the oracle-free witness is the one of the ImageNet section", "the lowest error on one member is a witness for the common Bayes risk",
+     "the lowest diffusion-member error\nbounds it" in BODY and "label{sec:imnet}" in BODY)
+# (review 30) removed with their sentences, the SGD run's values leaving the main text (Table sgd-all keeps the runs):
+# "control slack against what BN-adapt leaves, SGD run", "control slack: about half in the SGD run",
+# "control witness: larger against the SGD run's oracle" (its maximum stays in Limitations), and the SGD values
+# of "blur pair ratio" (7.7) and of "fog-noise against run-to-run change" (0.0051, 0.0083)
+
 # =========================================================================== structural guard (review 27)
 # Every sentence outside Tables 6 and 7 that calls something pre-specified (or written, fixed or designed before
 # its run) is tied, by the hand-written map below, to rows of those tables. A new such sentence, or a map entry no
@@ -2120,13 +2143,12 @@ PRESPEC_MAP = {
     "too small to change predictions measurably": [_NA],
     "a deviation from the analytical prediction": [_NA],
     "(``predicted''), which the measured frozen": [_NA],
-    "of the four main predictions, two failed": [_ALL],
     "Each document named a main prediction": [_ALL],
     "although we had predicted it to be nearly reversible": ["Fog ablation"],
     "Neither prediction held.": ["Fog ablation"],
     "is rejected, as the test document specified": ["Fog ablation"],
     "as our rule required, these are the main numbers": ["Trained with reflect padding"],
-    "The rule called the gap specific to batch normalization": ["Normalization"],
+    "so the rule fixed before the runs calls the outcome mixed": ["Normalization"],
     "One seed cannot pass the rule": ["CIFAR-100 and Tiny-ImageNet"],
     "The rule of Section~\\ref{sec:fog-ablation} applies with two differences": ["Pretrained ImageNet models"],
     "a descriptive comparison outside the rule": ["Pretrained ImageNet models"],
@@ -2137,14 +2159,14 @@ PRESPEC_MAP = {
     "a star marks a pair passing the rule of Section": ["Matched fog pairs, CIFAR-10"],
     "as the run plan specified for this outcome": ["Single-model blur pair, 200 epochs"],
     "each rule still preceded its run": ["Joint model, 15 epochs", "Joint model, 200 epochs"],
-    "We first recorded the Wiener prediction as failed": ["Wiener (Sec."],
+    # (review 30) one sentence now also states the repeat's outcome
+    "We first recorded the Wiener prediction as failed": ["Wiener (Sec.", "Wiener, like-for-like repeat"],
     "The TENT test document required the main tables": ["TENT sweep"],
     "As the plan required, this is the main run": ["TENT sweep"],
-    "The sweep's prediction, that no configuration": ["TENT sweep"],
+    "Some did, so the sweep's main prediction failed": ["TENT sweep"],
     "The secondary prediction, that $10^{-1}$": ["TENT sweep"],
     "No setting beats the oracle, as predicted": ["DANN $\\lambda_{\\max}$ sweep"],
     "a ratio confirmed by pre-specified single-model reruns": ["Single-model blur pair, 15 epochs", "Single-model blur pair, 200 epochs"],
-    "confirmed by pre-specified single-model reruns ($7.4$": ["Single-model blur pair, 15 epochs", "Single-model blur pair, 200 epochs"],
     "confirmed by pre-specified single-model reruns, $7.4$": ["Single-model blur pair, 15 epochs", "Single-model blur pair, 200 epochs"],
     "our pre-specified rule calls the result mixed": ["Normalization"],
     "The predictions and decision rules of Appendix~\\ref{app:prereg} were written before their runs": [_ALL],
@@ -2152,17 +2174,15 @@ PRESPEC_MAP = {
     "We call a prediction or decision rule \\emph{pre-specified}": [_ALL],
     "list every prediction and decision rule fixed before its run": [_ALL],
     "A pre-specified rerun (Table~\\ref{tab:rules}) with a single frozen model": ["Single-model blur pair, 15 epochs"],
-    "so the pre-specified prediction that it would win there was not met": ["Wiener (Sec."],
+    "did not meet the pre-specified prediction that the witness would beat the oracle": ["Wiener (Sec."],
     "The like-for-like repeat, designed before its run": ["Wiener, like-for-like repeat"],
     "The pre-specified prediction concerned $t = 1$ and $t = 2$": ["Wiener (Sec."],
     "Under our pre-specified rule (Table~\\ref{tab:rules}), a pair shows a verified gap": ["Matched fog pairs, CIFAR-10"],
     "the choice of the 200-epoch run as the main result, was fixed before its run": ["Joint model, 200 epochs"],
     "We tested both under rules fixed before the runs": ["Trained with reflect padding", "Normalization"],
-    "A later pre-specified test on pretrained ImageNet models": ["Pretrained ImageNet models"],
-    "the best setting of a pre-specified sweep beat it": ["TENT sweep"],
+    "A pre-specified sweep predicted that no setting would beat BN-adapt": ["TENT sweep"],
     "In a pre-specified test (Table~\\ref{tab:rules}), six torchvision classifiers": ["Pretrained ImageNet models"],
     "were each written down as a separate document before their runs": [_ALL],
-    "Its like-for-like repeat, designed before its run, met the prediction": ["Wiener, like-for-like repeat"],
     "The pre-specified predictions for these regimes": ["Fog ablation"],
     "under a rule written before the runs, whether the matched-pair gap comes from": ["First-layer padding"],
     "(the pre-specified check allowed $0.04$": ["First-layer padding"],
