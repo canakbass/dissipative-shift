@@ -1978,9 +1978,14 @@ word("fig:examples: the run's corruption code, unclipped, shown clipped", "shown
 word("fig:examples: mapped-back members coincide", "the mapped-back\nmembers coincide",
      'assert np.allclose(members["fog_drift"][1], members["fog_diffuse"][1]' in _mf
      and 'assert np.allclose(_im[f"drift_v{key}_inv"]' in _mf, cls="design")
-_imx = __import__("numpy").load(os.path.join(ROOT, "oct27/imnet-examples/output/imnet_examples.npz"))
-word("fig:examples: four of the six ImageNet v", "at four of the six $v$ of Section",
-     len(_imx["v"]) == 4 and set(float(v) for v in _imx["v"]) <= set(_imv) and len(_imv) == 6, cls="design")
+# the ImageNet example images are not redistributed in the public archive (kaggle_imnet_fog/imnet_examples.py rebuilds them)
+_IMX = os.path.join(ROOT, "oct27/imnet-examples/output/imnet_examples.npz")
+if os.path.exists(_IMX):
+    _imx = __import__("numpy").load(_IMX)
+    word("fig:examples: four of the six ImageNet v", "at four of the six $v$ of Section",
+         len(_imx["v"]) == 4 and set(float(v) for v in _imx["v"]) <= set(_imv) and len(_imv) == 6, cls="design")
+else:
+    print("skipped: fig:examples: four of the six ImageNet v (imnet_examples.npz is not in this archive)")
 
 word("introduction: the control's Bayes risk is flat before float32 rounding", "so the Bayes risk of the blurred images, before they are rounded to\n\\texttt{float32}, stays flat there",
      "images stored in \\texttt{float32} after blurring" in BODY

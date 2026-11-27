@@ -47,6 +47,11 @@ validation set from the Kaggle dataset `sautkin/imagenet1kvalid` and sets its mo
 `MODEL` line; paths under `/kaggle/working` can be changed at
 the top of each script. `certified_extrapolation_cifar.py` expects CIFAR-10 in
 `data/cifar-10-batches-py`.
+`kaggle_imnet_fog/imnet_examples.py` writes `oct27/imnet-examples/output/imnet_examples.npz`,
+the four ImageNet validation images of the example figure (`fig_examples.pdf`). ImageNet's
+terms of access do not allow redistributing its images, so the file is not included;
+`paper/make_figures.py` needs it, as it needs the CIFAR-10 test batch in
+`data/cifar-10-batches-py`, to draw that figure.
 
 ## License
 

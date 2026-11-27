@@ -7,3 +7,4 @@ paper/*.log
 paper/*.out
 paper/*.bbl
 paper/*.blg
+oct27/imnet-examples/output/imnet_examples.npz

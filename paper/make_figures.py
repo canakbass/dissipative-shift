@@ -202,7 +202,11 @@ _FAM_ROWS = [("gauss_noise", "noise", [0.0, 0.01, 0.05, 0.2]),
              ("gauss_blur", "det. blur", [0.0, 0.1, 0.5, 2.0]),
              ("fog_beer_lambert", "OU fog", [0.0, 0.25, 1.0, 4.0])]
 _PAIR_V = [r["v"] for r in sorted(json.load(open(f"{BASE}/paper/facts.json"))["fjf_pairs"], key=lambda r: r["v"])]
-_im = np.load(f"{BASE}/oct27/imnet-examples/output/imnet_examples.npz")
+_IMX = f"{BASE}/oct27/imnet-examples/output/imnet_examples.npz"
+if not os.path.exists(_IMX):
+    # ImageNet validation images are not redistributed; kaggle_imnet_fog/imnet_examples.py rebuilds this file
+    raise SystemExit(f"{_IMX} is missing: run kaggle_imnet_fog/imnet_examples.py on the ImageNet validation set first")
+_im = np.load(_IMX)
 _IM_V = [float(v) for v in _im["v"]]
 
 fig = plt.figure(figsize=(6.5, 2.75))
